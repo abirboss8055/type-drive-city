@@ -15,14 +15,18 @@
   .stat { background:rgba(10,16,32,.65); border:1px solid rgba(255,255,255,.14);
     padding:6px 12px; border-radius:10px; font-size:11px; letter-spacing:.5px; }
   .stat b { font-size:16px; display:block; margin-top:2px; }
-  .stat.bad b { color:#ff7676; }
-  .stat.good b { color:#4ade80; }
+  .stat.bad b { color:#ff7676; } .stat.good b { color:#4ade80; }
+  .stat.time b { color:#fbbf24; }
 
   #sidePanel { position:fixed; left:14px; top:92px; width:252px; z-index:6;
     background:rgba(10,16,32,.78); border:1px solid rgba(255,255,255,.18);
     border-radius:12px; padding:12px; pointer-events:none; }
   #sidePanel h3 { font-size:14px; margin-bottom:7px; letter-spacing:.6px; }
   #sidePanel p { font-size:12.5px; opacity:.85; line-height:1.45; }
+  #sidePanel .mods { font-size:11px; opacity:.75; margin-top:6px;
+    display:flex; flex-wrap:wrap; gap:4px; }
+  #sidePanel .mods span { background:rgba(255,255,255,.08); border-radius:99px;
+    padding:2px 8px; }
   .bar { height:8px; border-radius:99px; background:rgba(255,255,255,.12);
     overflow:hidden; margin-top:9px; }
   .bar i { display:block; height:100%; width:0%; background:#4ade80; }
@@ -35,7 +39,9 @@
   .card { pointer-events:auto; cursor:pointer; user-select:none;
     background:rgba(10,16,32,.75); border:2px solid rgba(255,255,255,.18);
     border-radius:14px; padding:10px 16px; min-width:112px; text-align:center;
-    transition:transform .12s, border-color .12s, background .12s; }
+    transition:transform .12s, border-color .12s, background .12s, opacity .25s; }
+  .card.tiny { padding:6px 10px; min-width:88px; opacity:.72; }
+  .card.tiny .word { font-size:16px; }
   .card .label { font-size:10px; opacity:.72; letter-spacing:1.4px; }
   .card .word { font-size:23px; font-weight:700; margin-top:4px; }
   .card .word u { text-decoration:none; color:#fbbf24; }
@@ -61,15 +67,17 @@
     text-align:center; padding:22px; overflow:auto; }
   .screen h1 { font-size:38px; letter-spacing:2px; }
   .screen h2 { font-size:28px; letter-spacing:1px; }
-  .screen p { max-width:600px; opacity:.8; line-height:1.6; font-size:13.5px; }
+  .screen p { max-width:620px; opacity:.85; line-height:1.6; font-size:13.5px; }
   .btn { cursor:pointer; background:#2563eb; border:none; color:#fff;
     padding:13px 28px; font-size:15.5px; border-radius:10px; font-weight:600; min-width:290px; }
-  .btn.alt { background:#334155; }
-  .btn.green { background:#16a34a; }
-  .btn.red { background:#b91c1c; }
+  .btn.alt { background:#334155; } .btn.green { background:#16a34a; } .btn.red { background:#b91c1c; }
   .btn:hover { filter:brightness(1.15); }
   input.name { padding:12px 16px; font-size:16px; border-radius:10px; border:1px solid #475569;
     background:#0f172a; color:#fff; min-width:290px; text-align:center; }
+  .timeRow { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .timeRow button { cursor:pointer; background:#1e293b; border:1px solid #475569; color:#cbd5e1;
+    border-radius:99px; padding:7px 15px; font-size:12px; }
+  .timeRow button.on { background:#2563eb; color:#fff; border-color:#2563eb; }
 
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0;
     width:min(460px,92vw); }
@@ -78,6 +86,8 @@
   .seriesRow { display:flex; gap:6px; justify-content:center; margin-top:4px; }
   .pip { width:34px; height:8px; border-radius:99px; background:rgba(255,255,255,.16); }
   .pip.won { background:#4ade80; }
+  .raceLine { font-size:12px; opacity:.75; max-width:600px; }
+  .raceLine b { color:#fbbf24; }
 
   .hidden { display:none !important; }
   #ver { position:fixed; left:10px; bottom:8px; font-size:11px; opacity:.6; z-index:6; }
@@ -91,7 +101,7 @@
 
 <div id="err"></div>
 <div id="loading">Loading 3D engine…</div>
-<div id="ver">TypeDrive City v0.5</div>
+<div id="ver">TypeDrive City v0.7</div>
 <canvas id="minimap" class="hidden" width="140" height="190"></canvas>
 
 <div id="hud" class="hidden">
@@ -101,6 +111,7 @@
     <div class="stat">COMBO <b id="combo">x1</b></div>
     <div class="stat">ACCURACY <b><span id="acc">100</span>%</b></div>
     <div class="stat">WPM <b id="wpm">0</b></div>
+    <div class="stat time">TIME <b id="tod">DAY</b></div>
     <div class="stat bad hidden" id="violBox">VIOLATIONS <b id="viol">0</b></div>
     <div class="stat good hidden" id="posBox">POSITION <b id="pos">1st</b></div>
     <div class="stat">DISTANCE <b><span id="dist">0</span> m</b></div>
@@ -111,6 +122,7 @@
     <h3 id="panelTitle">LEVEL</h3>
     <p id="panelText"></p>
     <div class="bar"><i id="panelFill"></i></div>
+    <div class="mods" id="panelMods"></div>
     <div id="boostWrap"><span>BOOST</span><div class="bar"><i id="boostFill"></i></div></div>
   </div>
 
@@ -123,10 +135,18 @@
 
 <div id="menu" class="screen">
   <h1>TYPEDRIVE CITY</h1>
-  <p><b>EASY</b> — free roaming, no traffic, no lights, no missions. Starts with single letters and
-     grows into longer words the further you drive.<br>
-     <b>NORMAL</b> — same word ladder but twice as fast, with traffic, red lights and rolling objectives.<br>
-     <b>HARD</b> — a 5-race series against AI drivers, with the words getting harder every race.</p>
+  <p><b>EASY</b> — free roaming. Single letters growing into short, medium, long, tricky and rare
+     words, then the words move onto roadside billboards.<br>
+     <b>NORMAL</b> — same ladder twice as fast, plus traffic, red lights and rolling objectives.<br>
+     <b>HARD</b> — 5-race series. Race 3 adds traffic, race 4 moves words to billboards, race 5 has both.</p>
+  <p style="opacity:.95">New in v0.7: a full day-night cycle with neon billboards, glowing shop
+     signboards on the buildings and lit windows after dark.</p>
+  <div class="timeRow" id="timeRow">
+    <button data-t="cycle" class="on">AUTO CYCLE</button>
+    <button data-t="day">ALWAYS DAY</button>
+    <button data-t="dusk">ALWAYS DUSK</button>
+    <button data-t="night">ALWAYS NIGHT</button>
+  </div>
   <button class="btn" id="btnEasy">EASY — OPEN ROAMING</button>
   <button class="btn alt" id="btnNormal">NORMAL — CITY RULES + MISSIONS</button>
   <button class="btn green" id="btnHard">HARD — RACE SERIES</button>
@@ -135,11 +155,11 @@
 
 <div id="driverScreen" class="screen hidden">
   <h2>RACE SERIES</h2>
-  <p>Enter your driver name. You race 3 AI opponents over 5 races.
-     Every race you win unlocks the next and raises the word difficulty.</p>
+  <p>Enter your driver name. You race 3 AI opponents over 5 races. Win to unlock the next one.</p>
   <input class="name" id="driverName" maxlength="14" placeholder="Driver name" />
   <div class="seriesRow" id="seriesPips"></div>
   <p id="seriesInfo" style="font-size:12.5px"></p>
+  <div class="raceLine">R1 clean · R2 harder words · R3 <b>+ traffic</b> · R4 <b>words on billboards</b> · R5 <b>traffic + billboards</b></div>
   <button class="btn green" id="btnStartSeries">START RACE</button>
   <button class="btn red" id="btnResetSeries">RESET SERIES PROGRESS</button>
   <button class="btn alt" id="btnDriverBack">BACK</button>
@@ -182,21 +202,20 @@ document.getElementById('loading').classList.add('hidden');
 
 /* ===== renderer ===== */
 const renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.domElement.id = 'gl';
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.domElement.id='gl';
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fc1e8);
-scene.fog = new THREE.Fog(0x9fc1e8, 90, 330);
-const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 900);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9fc1e8);
+scene.fog=new THREE.Fog(0x9fc1e8,90,330);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,900);
 
-scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x30343c, 1.0));
-const sun = new THREE.DirectionalLight(0xfff2d8, 1.45);
-sun.castShadow = true; sun.shadow.mapSize.set(1024,1024);
+const hemi=new THREE.HemisphereLight(0xcfe4ff,0x30343c,1.0); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff2d8,1.45);
+sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
 sun.shadow.camera.left=-80; sun.shadow.camera.right=80;
 sun.shadow.camera.top=80; sun.shadow.camera.bottom=-80;
 sun.shadow.camera.near=1; sun.shadow.camera.far=280;
@@ -205,9 +224,53 @@ scene.add(sun); scene.add(sun.target);
 /* ===== constants ===== */
 const ROAD_HALF=9, SPACING=160, INT_HALF=12, BLOCK_LEN=SPACING-INT_HALF*2;
 const LANES=[-6.4,-2.4,2.4,6.4], SIDE_LIMIT=6.8;
-const RACE_DIST = 1500;
+const RACE_DIST=1500;
+const EASY_SIGNS_AT=5300, NORMAL_SIGNS_AT=3200;
+const DAY_CYCLE=180; /* seconds for a full day-night loop */
 
-const M = {
+/* ===== DAY-NIGHT KEYFRAMES (new in v0.7) ===== */
+const SKY_KEYS=[
+  { t:0.00, name:'DAWN',  sky:0xf2a97e, fog:0xf0b893, sun:0xffc48a, sunI:0.75, hemiSky:0xffd9b8, hemiGnd:0x3b3630, hemiI:0.70, night:0.35, fogNear:80,  fogFar:300, sunY:26 },
+  { t:0.16, name:'DAY',   sky:0x9fc1e8, fog:0x9fc1e8, sun:0xfff2d8, sunI:1.45, hemiSky:0xcfe4ff, hemiGnd:0x30343c, hemiI:1.00, night:0.00, fogNear:90,  fogFar:330, sunY:78 },
+  { t:0.50, name:'DAY',   sky:0x9fc1e8, fog:0x9fc1e8, sun:0xfff2d8, sunI:1.45, hemiSky:0xcfe4ff, hemiGnd:0x30343c, hemiI:1.00, night:0.00, fogNear:90,  fogFar:330, sunY:78 },
+  { t:0.63, name:'DUSK',  sky:0xe08658, fog:0xd98a67, sun:0xffa65c, sunI:0.85, hemiSky:0xffc49a, hemiGnd:0x33302e, hemiI:0.72, night:0.40, fogNear:75,  fogFar:280, sunY:22 },
+  { t:0.72, name:'NIGHT', sky:0x0a1026, fog:0x0c1430, sun:0x5570b0, sunI:0.16, hemiSky:0x2a3a66, hemiGnd:0x0a0d14, hemiI:0.32, night:1.00, fogNear:45,  fogFar:190, sunY:40 },
+  { t:0.92, name:'NIGHT', sky:0x0a1026, fog:0x0c1430, sun:0x5570b0, sunI:0.16, hemiSky:0x2a3a66, hemiGnd:0x0a0d14, hemiI:0.32, night:1.00, fogNear:45,  fogFar:190, sunY:40 },
+  { t:1.00, name:'DAWN',  sky:0xf2a97e, fog:0xf0b893, sun:0xffc48a, sunI:0.75, hemiSky:0xffd9b8, hemiGnd:0x3b3630, hemiI:0.70, night:0.35, fogNear:80,  fogFar:300, sunY:26 }
+];
+let timeMode='cycle', dayT=0.18, nightAmt=0, todName='DAY';
+const cA=new THREE.Color(), cB=new THREE.Color(), cOut=new THREE.Color();
+function lerpHex(a,b,k){ cA.setHex(a); cB.setHex(b); cOut.copy(cA).lerp(cB,k); return cOut; }
+
+function advanceTime(dt){
+  if(timeMode==='cycle') dayT=(dayT+dt/DAY_CYCLE)%1;
+  else if(timeMode==='day') dayT=0.30;
+  else if(timeMode==='dusk') dayT=0.645;
+  else dayT=0.82;
+
+  let i=0;
+  while(i<SKY_KEYS.length-2 && dayT>SKY_KEYS[i+1].t) i++;
+  const a=SKY_KEYS[i], b=SKY_KEYS[i+1];
+  const k=THREE.MathUtils.clamp((dayT-a.t)/Math.max(0.0001,(b.t-a.t)),0,1);
+  const e=k*k*(3-2*k);
+
+  scene.background.copy(lerpHex(a.sky,b.sky,e));
+  scene.fog.color.copy(lerpHex(a.fog,b.fog,e));
+  scene.fog.near=THREE.MathUtils.lerp(a.fogNear,b.fogNear,e);
+  scene.fog.far=THREE.MathUtils.lerp(a.fogFar,b.fogFar,e);
+  sun.color.copy(lerpHex(a.sun,b.sun,e));
+  sun.intensity=THREE.MathUtils.lerp(a.sunI,b.sunI,e);
+  hemi.color.copy(lerpHex(a.hemiSky,b.hemiSky,e));
+  hemi.groundColor.copy(lerpHex(a.hemiGnd,b.hemiGnd,e));
+  hemi.intensity=THREE.MathUtils.lerp(a.hemiI,b.hemiI,e);
+  nightAmt=THREE.MathUtils.lerp(a.night,b.night,e);
+  todName = nightAmt>0.8 ? 'NIGHT' : nightAmt>0.25 ? (dayT<0.4?'DAWN':'DUSK') : 'DAY';
+  sunHeight=THREE.MathUtils.lerp(a.sunY,b.sunY,e);
+  const todEl=document.getElementById('tod'); if(todEl) todEl.textContent=todName;
+}
+let sunHeight=78;
+
+const M={
   road:new THREE.MeshLambertMaterial({color:0x2e3236}),
   cross:new THREE.MeshLambertMaterial({color:0x33373c}),
   grass:new THREE.MeshLambertMaterial({color:0x4b6b45}),
@@ -215,14 +278,24 @@ const M = {
   paint:new THREE.MeshLambertMaterial({color:0xf2f2f2}),
   pole:new THREE.MeshLambertMaterial({color:0x44474d}),
   dark:new THREE.MeshLambertMaterial({color:0x1b1d21}),
-  lampOn:new THREE.MeshBasicMaterial({color:0xffe9a8}),
   trunk:new THREE.MeshLambertMaterial({color:0x6b4a2f}),
   leaf:new THREE.MeshLambertMaterial({color:0x3f7d35}),
   blue:new THREE.MeshBasicMaterial({color:0x38bdf8,transparent:true,opacity:.8}),
   yellow:new THREE.MeshBasicMaterial({color:0xfacc15,transparent:true,opacity:.4}),
   green:new THREE.MeshBasicMaterial({color:0x4ade80,transparent:true,opacity:.45}),
-  finish:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85})
+  finish:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85}),
+  signFrame:new THREE.MeshLambertMaterial({color:0x202733}),
+  signBack:new THREE.MeshLambertMaterial({color:0x0f141c})
 };
+/* lamp + headlight materials brighten at night */
+const lampMats=[];
+function makeLampMat(hex){
+  const m=new THREE.MeshBasicMaterial({color:hex});
+  m.userData.base=hex; lampMats.push(m); return m;
+}
+M.lampOn=makeLampMat(0xffe9a8);
+M.head=makeLampMat(0xfff4d0);
+
 const BUILD_COLORS=[0x8d99ae,0xb08968,0x6d6875,0x9a8c98,0x72757e,0xa4ac86,0xc0b7a4];
 const CAR_COLORS=[0x2a9d8f,0xe9c46a,0x457b9d,0xf4a261,0xcfd6de,0x7b6ff0,0xe76f51];
 
@@ -230,6 +303,24 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,1600),M.grass);
 ground.rotation.x=-Math.PI/2; ground.position.y=-0.03; ground.receiveShadow=true; scene.add(ground);
 const road=new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2,1600),M.road);
 road.rotation.x=-Math.PI/2; road.receiveShadow=true; scene.add(road);
+
+/* ===== STARFIELD (new in v0.7) ===== */
+const starMat=new THREE.PointsMaterial({ color:0xffffff, size:1.7, sizeAttenuation:false,
+  transparent:true, opacity:0, depthWrite:false, fog:false });
+{
+  const n=420, pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const th=Math.random()*Math.PI*2, ph=Math.random()*0.42+0.04, r=460;
+    pos[i*3]=Math.cos(th)*Math.sin(ph+0.25)*r;
+    pos[i*3+1]=Math.cos(ph)*r*0.75+90;
+    pos[i*3+2]=Math.sin(th)*Math.sin(ph+0.25)*r;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const stars=new THREE.Points(g,starMat);
+  stars.frustumCulled=false; scene.add(stars);
+  window.__stars=stars;
+}
 
 /* ===== car ===== */
 function buildCar(c){
@@ -247,7 +338,7 @@ function buildCar(c){
     w.rotation.z=Math.PI/2; w.position.set(x,0.46,z); w.castShadow=true; g.add(w); wheels.push(w);
   }
   for(const x of [-0.65,0.65]){
-    const l=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.2,0.1),M.lampOn);
+    const l=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.2,0.1),M.head);
     l.position.set(x,0.86,2.22); g.add(l);
     const r=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.2,0.1),
       new THREE.MeshBasicMaterial({color:0xff3b3b}));
@@ -256,7 +347,62 @@ function buildCar(c){
   g.userData.wheels=wheels; scene.add(g); return g;
 }
 
-/* ===== city ===== */
+/* ===== NIGHT GLOW REGISTRY (new in v0.7) ===== */
+const nightGlows=[];   /* {mesh, dayOpacity, nightOpacity} */
+const windowPanels=[]; /* lit-window overlays */
+function registerGlow(mesh,dayOp,nightOp){ nightGlows.push({mesh,d:dayOp,n:nightOp}); }
+
+/* lit-window texture, shared by all buildings */
+const winTex=(()=>{
+  const cv=document.createElement('canvas'); cv.width=64; cv.height=64;
+  const x=cv.getContext('2d');
+  x.clearRect(0,0,64,64);
+  for(let r=0;r<6;r++) for(let c=0;c<5;c++){
+    if(Math.random()<0.38) continue;
+    x.fillStyle = Math.random()<0.25 ? 'rgba(173,216,255,.95)' : 'rgba(255,224,160,.95)';
+    x.fillRect(5+c*12, 5+r*10, 7, 6);
+  }
+  const t=new THREE.CanvasTexture(cv);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  return t;
+})();
+
+/* shop signboards */
+const SHOPS=[
+  {text:'CAFE',    ink:'#ff5d8f', bg:'#1a0714'},
+  {text:'MART',    ink:'#4ade80', bg:'#06160e'},
+  {text:'PHARMACY',ink:'#38bdf8', bg:'#04121c'},
+  {text:'DINER',   ink:'#fbbf24', bg:'#1a1304'},
+  {text:'BOOKS',   ink:'#c084fc', bg:'#120620'},
+  {text:'GARAGE',  ink:'#f87171', bg:'#1c0707'},
+  {text:'NOODLES', ink:'#fb923c', bg:'#1b0d03'},
+  {text:'HOTEL',   ink:'#67e8f9', bg:'#04161a'}
+];
+function makeShopSign(){
+  const shop=SHOPS[(Math.random()*SHOPS.length)|0];
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=160;
+  const x=cv.getContext('2d');
+  x.fillStyle=shop.bg; x.fillRect(0,0,512,160);
+  x.strokeStyle=shop.ink; x.lineWidth=9; x.strokeRect(10,10,492,140);
+  x.fillStyle=shop.ink; x.textAlign='center'; x.textBaseline='middle';
+  x.font='bold 88px "Segoe UI",sans-serif';
+  x.shadowColor=shop.ink; x.shadowBlur=28;
+  x.fillText(shop.text,256,86);
+  const tex=new THREE.CanvasTexture(cv);
+  const g=new THREE.Group();
+  const panel=new THREE.Mesh(new THREE.PlaneGeometry(6.4,2),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:.55}));
+  g.add(panel);
+  const glow=new THREE.Mesh(new THREE.PlaneGeometry(7.6,3.1),
+    new THREE.MeshBasicMaterial({color:new THREE.Color(shop.ink),transparent:true,
+      opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+  glow.position.z=-0.06; g.add(glow);
+  registerGlow(panel,0.55,1.0);
+  registerGlow(glow,0.0,0.34);
+  return g;
+}
+
+/* ===== city blocks + intersections ===== */
 function buildBlock(){
   const g=new THREE.Group();
   for(const s of [-1,1]){
@@ -270,17 +416,42 @@ function buildBlock(){
     }
   for(const s of [-1,1]){
     for(let i=0;i<6;i++){
-      const h=11+Math.random()*36, w=9+Math.random()*9;
-      const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,13+Math.random()*7),
+      const h=11+Math.random()*36, w=9+Math.random()*9, dep=13+Math.random()*7;
+      const bx=s*(ROAD_HALF+11+Math.random()*8);
+      const bz=-BLOCK_LEN/2+12+i*22+Math.random()*5;
+      const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,dep),
         new THREE.MeshLambertMaterial({color:BUILD_COLORS[(Math.random()*7)|0]}));
-      b.position.set(s*(ROAD_HALF+11+Math.random()*8),h/2,-BLOCK_LEN/2+12+i*22+Math.random()*5);
+      b.position.set(bx,h/2,bz);
       b.castShadow=true; b.receiveShadow=true; g.add(b);
+
+      /* lit windows on the road-facing wall */
+      const wt=winTex.clone(); wt.needsUpdate=true;
+      wt.repeat.set(Math.max(1,Math.round(w/4)), Math.max(1,Math.round(h/4)));
+      const win=new THREE.Mesh(new THREE.PlaneGeometry(w*0.92,h*0.9),
+        new THREE.MeshBasicMaterial({map:wt,transparent:true,opacity:0,
+          depthWrite:false,fog:true}));
+      win.position.set(bx + (s>0 ? -w/2-0.06 : w/2+0.06), h/2, bz);
+      win.rotation.y = s>0 ? -Math.PI/2 : Math.PI/2;
+      g.add(win); windowPanels.push(win);
+
+      /* shop signboard on about half the buildings */
+      if(Math.random()<0.5 && h>14){
+        const sign=makeShopSign();
+        sign.position.set(bx + (s>0 ? -w/2-0.2 : w/2+0.2), 6.5+Math.random()*3, bz);
+        sign.rotation.y = s>0 ? -Math.PI/2 : Math.PI/2;
+        g.add(sign);
+      }
     }
     for(let i=0;i<4;i++){
       const lp=new THREE.Group();
       const p=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,7,8),M.pole); p.position.y=3.5; lp.add(p);
       const a=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.18,0.18),M.pole); a.position.set(s*-1.1,7,0); lp.add(a);
       const l=new THREE.Mesh(new THREE.BoxGeometry(1,0.3,0.5),M.lampOn); l.position.set(s*-2.1,6.9,0); lp.add(l);
+      const halo=new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),
+        new THREE.MeshBasicMaterial({color:0xffe9a8,transparent:true,opacity:0,
+          blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+      halo.position.set(s*-2.1,6.8,0.5); halo.rotation.y=s>0?-0.2:0.2; lp.add(halo);
+      registerGlow(halo,0,0.3);
       lp.position.set(s*(ROAD_HALF+2.2),0,-BLOCK_LEN/2+16+i*33); g.add(lp);
     }
     for(let i=0;i<5;i++){
@@ -308,7 +479,7 @@ function buildLightPole(rotY){
   g.rotation.y=rotY; g.userData.lamps=lamps; return g;
 }
 function setLamps(p,state){
-  const i = state==='red'?0 : state==='amber'?1 : 2;
+  const i=state==='red'?0:state==='amber'?1:2;
   p.userData.lamps.forEach((s,k)=> s.material.color.setHex(k===i ? s.userData.on : 0x221d1d));
 }
 function buildIntersection(){
@@ -372,7 +543,7 @@ const finishGate=new THREE.Group();
   finishGate.add(l,r,t,line); finishGate.visible=false; scene.add(finishGate);
 }
 
-/* ===== objective markers (normal mode) ===== */
+/* ===== objective markers ===== */
 const objGroup=new THREE.Group(); scene.add(objGroup); objGroup.visible=false;
 const gate=new THREE.Group();
 {
@@ -398,7 +569,77 @@ const parkBay=new THREE.Group();
   objGroup.add(parkBay);
 }
 
-/* ===== word ladder ===== */
+/* ===== NEON BILLBOARDS ===== */
+const SIGNS_POOL=8, SIGN_SPACING=50;
+const signs=[];
+const SIGN_COLORS={
+  accel:{bg:'#07200f',ink:'#4ade80',hex:0x4ade80},
+  brake:{bg:'#220707',ink:'#ff6b6b',hex:0xff6b6b},
+  left:{bg:'#07182a',ink:'#38bdf8',hex:0x38bdf8},
+  right:{bg:'#241804',ink:'#fbbf24',hex:0xfbbf24}
+};
+function buildSign(){
+  const g=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.BoxGeometry(0.45,10,0.45),M.pole);
+  pole.position.y=5; pole.castShadow=true; g.add(pole);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(10,5.2,0.3),M.signBack);
+  back.position.set(0,9.2,0); back.castShadow=true; g.add(back);
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(10.4,5.6,0.14),M.signFrame);
+  frame.position.set(0,9.2,0.08); g.add(frame);
+  const cv=document.createElement('canvas'); cv.width=1024; cv.height=512;
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const panel=new THREE.Mesh(new THREE.PlaneGeometry(9.4,4.7),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+  panel.position.set(0,9.2,0.18); g.add(panel);
+  const neon=new THREE.Mesh(new THREE.PlaneGeometry(13,7.6),
+    new THREE.MeshBasicMaterial({color:0x4ade80,transparent:true,opacity:0,
+      blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+  neon.position.set(0,9.2,0.02); g.add(neon);
+  const tube=new THREE.Mesh(new THREE.BoxGeometry(10.6,0.22,0.22),
+    new THREE.MeshBasicMaterial({color:0x4ade80}));
+  tube.position.set(0,12.1,0.2); g.add(tube);
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(2.8,0.22,0.5),M.lampOn);
+  lamp.position.set(0,12.5,0.6); g.add(lamp);
+  g.userData={canvas:cv, texture:tex, action:'', word:'', buf:'', neon, tube,
+    flick:Math.random()*6.28};
+  g.visible=false; scene.add(g); return g;
+}
+for(let i=0;i<SIGNS_POOL;i++) signs.push(buildSign());
+
+function paintSign(sign){
+  const a=sign.userData.action;
+  const w=sign.userData.word.toUpperCase();
+  const buf=sign.userData.buf.toUpperCase();
+  const cv=sign.userData.canvas, ctx=cv.getContext('2d');
+  const col=SIGN_COLORS[a]||SIGN_COLORS.accel;
+  ctx.fillStyle=col.bg; ctx.fillRect(0,0,1024,512);
+  ctx.strokeStyle=col.ink; ctx.lineWidth=14;
+  ctx.shadowColor=col.ink; ctx.shadowBlur=30;
+  ctx.strokeRect(20,20,984,472);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowBlur=18;
+  ctx.fillStyle='rgba(255,255,255,.8)';
+  ctx.font='bold 76px "Segoe UI",sans-serif';
+  ctx.fillText(LABEL[a]||'', 512, 120);
+  ctx.font=`bold ${w.length>12?150:w.length>8?190:230}px "Segoe UI",sans-serif`;
+  const typed=(buf && w.startsWith(buf)) ? buf : '';
+  const rest=w.slice(typed.length);
+  const startX=512-ctx.measureText(w).width/2;
+  ctx.shadowBlur=34;
+  ctx.textAlign='left';
+  ctx.fillStyle='#fde68a'; ctx.fillText(typed,startX,320);
+  const tw=ctx.measureText(typed).width;
+  ctx.fillStyle=col.ink; ctx.fillText(rest,startX+tw,320);
+  ctx.textAlign='center'; ctx.shadowBlur=10;
+  ctx.fillStyle='rgba(255,255,255,.6)';
+  ctx.font='bold 46px "Segoe UI",sans-serif';
+  ctx.fillText('TYPE TO DRIVE',512,445);
+  sign.userData.texture.needsUpdate=true;
+  sign.userData.neon.material.color.setHex(col.hex);
+  sign.userData.tube.material.color.setHex(col.hex);
+}
+
+/* ===== WORD LADDER ===== */
 const TIERS=[
   {name:'SINGLE LETTERS', kind:'letter', words:[]},
   {name:'SHORT WORDS', kind:'word', words:['cat','bus','dog','jam','key','log','map','net','oak','pin','run','sun','tap','van','wax','yes','zip','fog','gum','hat','ice','joy','mud','owl']},
@@ -408,7 +649,6 @@ const TIERS=[
   {name:'RARE WORDS', kind:'word', words:['ubiquitous','quixotic','zephyr','labyrinth','ephemeral','mellifluous','nefarious','obfuscate','quagmire','resplendent','serendipity','taciturn','umbrage','winsome','xenial','yearning','zealotry','juxtapose','kaleidoscope','perfunctory','garrulous','insouciant','diaphanous','effervescent']}
 ];
 const EASY_STEP=800, NORMAL_STEP=450;
-
 const ACTIONS=['accel','brake','left','right'];
 const LABEL={accel:'ACCELERATE',brake:'BRAKE',left:'LEFT',right:'RIGHT'};
 const ALPHA='abcdefghijklmnopqrstuvwxyz';
@@ -423,27 +663,25 @@ function pickSet(){
   }
   const pool=t.words.slice().sort(()=>Math.random()-0.5);
   const chosen=[], used=new Set();
-  for(const w of pool){
-    if(used.has(w[0])) continue;
-    used.add(w[0]); chosen.push(w);
-    if(chosen.length===4) break;
-  }
-  while(chosen.length<4) chosen.push(pool[chosen.length]);
+  for(const w of pool){ if(used.has(w[0])) continue; used.add(w[0]); chosen.push(w); if(chosen.length===4) break; }
+  while(chosen.length<4) chosen.push(pool[chosen.length%pool.length]);
   ACTIONS.forEach((a,i)=> prompts[a]=chosen[i]);
 }
 function newPrompts(){ pickSet(); buffer=''; drawPrompts(); }
 
 const promptsEl=document.getElementById('prompts');
 function drawPrompts(){
+  const tiny = rules.signs ? ' tiny' : '';
   promptsEl.innerHTML=ACTIONS.map(a=>{
     const w=prompts[a];
     const typed=(buffer && w.startsWith(buffer))?buffer.length:0;
     const html=`<u>${w.slice(0,typed).toUpperCase()}</u>${w.slice(typed).toUpperCase()}`;
-    return `<div class="card" data-a="${a}" id="card-${a}"><div class="label">${LABEL[a]}</div>
+    return `<div class="card${tiny}" data-a="${a}" id="card-${a}"><div class="label">${LABEL[a]}</div>
       <div class="word">${html}</div></div>`;
   }).join('');
   document.getElementById('hint').textContent =
-    TIERS[tier].kind==='letter'
+    rules.signs ? 'Read the words from the neon billboards.'
+    : TIERS[tier].kind==='letter'
       ? `Level: ${TIERS[tier].name} — type ${prompts.accel.toUpperCase()} to speed up`
       : `Level: ${TIERS[tier].name} — type "${prompts.accel}" to speed up`;
 }
@@ -462,17 +700,32 @@ let score=0, combo=1, correct=0, wrong=0, chars=0;
 let violations=0, elapsed=0, running=false, judged={};
 let runMode='easy', raceIndex=0, finished=false;
 let objType=0, objZ=0, objHold=0;
-const IDLE=8;
 let maxSpeed=36;
-const STEER_L=0.7, STEER_R=-0.7;
-const RULES={ easy:{traffic:false,lights:false,obj:false,race:false},
-              normal:{traffic:true,lights:true,obj:true,race:false},
-              hard:{traffic:false,lights:false,obj:false,race:true} };
-let rules=RULES.easy;
+const IDLE=8, STEER_L=0.7, STEER_R=-0.7;
+let rules={lights:false,obj:false,race:false,traffic:false,signs:false};
 
 const car=buildCar(0xd62828);
 const toastEl=document.getElementById('toast'); let toastT=0;
 function toast(m,c){ toastEl.textContent=m; toastEl.style.color=c||'#4ade80'; toastEl.style.opacity=1; toastT=1.2; }
+
+function refreshRules(){
+  const prevSigns=rules.signs;
+  if(runMode==='easy'){
+    rules.lights=false; rules.obj=false; rules.race=false; rules.traffic=false;
+    rules.signs = carZ > EASY_SIGNS_AT;
+  } else if(runMode==='normal'){
+    rules.lights=true; rules.obj=true; rules.race=false; rules.traffic=true;
+    rules.signs = carZ > NORMAL_SIGNS_AT;
+  } else {
+    rules.lights=false; rules.obj=false; rules.race=true;
+    rules.traffic=(raceIndex===2||raceIndex===4);
+    rules.signs=(raceIndex===3||raceIndex===4);
+  }
+  if(prevSigns!==rules.signs){
+    drawPrompts();
+    if(rules.signs) toast('WORDS ON NEON BILLBOARDS','#fbbf24');
+  }
+}
 
 function fire(a){
   pulse(a); correct++; chars+=prompts[a].length;
@@ -513,21 +766,17 @@ function crash(){ combo=1; speed*=0.35; score=Math.max(0,score-25);
   flash.style.opacity=.55; setTimeout(()=>flash.style.opacity=0,160); }
 
 /* ===== storage ===== */
-const LS={ get(k,d){ try{ return localStorage.getItem(k) ?? d; }catch(e){ return d; } },
-           set(k,v){ try{ localStorage.setItem(k,String(v)); }catch(e){} } };
+const LS={get(k,d){try{return localStorage.getItem(k)??d;}catch(e){return d;}},
+          set(k,v){try{localStorage.setItem(k,String(v));}catch(e){}}};
 
-/* ===== tier progression ===== */
 function updateTier(){
   if(rules.race) return;
-  const step = runMode==='easy' ? EASY_STEP : NORMAL_STEP;
+  const step = runMode==='easy'?EASY_STEP:NORMAL_STEP;
   const want = Math.min(TIERS.length-1, Math.floor(carZ/step));
-  if(want!==tier){
-    tier=want; newPrompts();
-    toast('LEVEL UP: '+TIERS[tier].name, '#fbbf24');
-  }
+  if(want!==tier){ tier=want; newPrompts(); toast('LEVEL UP: '+TIERS[tier].name,'#fbbf24'); }
 }
 
-/* ===== normal-mode rolling objectives ===== */
+/* ===== objectives ===== */
 const OBJ_NAMES=['CHECKPOINT','DELIVERY STOP','PARKING BAY'];
 function spawnObjective(){
   objType=(objType+1)%3; objHold=0;
@@ -559,6 +808,13 @@ function updateObjective(dt){
 }
 
 /* ===== race ===== */
+const RACE_LABELS=[
+  'Race 1 — words practice',
+  'Race 2 — harder words',
+  'Race 3 — traffic on the road',
+  'Race 4 — words on billboards',
+  'Race 5 — traffic + billboards'
+];
 function setupRace(){
   tier=Math.min(TIERS.length-1, raceIndex+1);
   maxSpeed=44;
@@ -566,18 +822,17 @@ function setupRace(){
   const skill=0.86+raceIndex*0.035;
   racers.forEach((r,i)=>{
     r.visible=true;
-    r.position.set(LANES[i+1 > 3 ? 0 : i+1],0,-6-i*5);
+    r.position.set(LANES[Math.min(3,i+1)],0,-6-i*5);
     r.userData.cruise=(29+i*1.6)*skill;
     r.userData.speed=10;
-    r.userData.lane=i+1>3?0:i+1;
+    r.userData.lane=Math.min(3,i+1);
     r.userData.swap=2+Math.random()*4;
   });
+  if(rules.traffic) traffic.forEach((t,i)=>respawn(t,i*24));
+  else traffic.forEach(t=>t.visible=false);
   car.position.set(LANES[0],0,0);
 }
-function racePosition(){
-  let p=1; for(const r of racers) if(r.position.z>carZ) p++;
-  return p;
-}
+function racePosition(){ let p=1; for(const r of racers) if(r.position.z>carZ) p++; return p; }
 function ord(n){ return n===1?'1st':n===2?'2nd':n===3?'3rd':'4th'; }
 
 /* ===== result ===== */
@@ -585,6 +840,7 @@ function finish(title,text,won){
   if(!running) return;
   running=false; finished=true;
   objGroup.visible=false; finishGate.visible=false;
+  signs.forEach(s=>s.visible=false);
   document.getElementById('sidePanel').classList.add('hidden');
   const total=correct+wrong;
   const acc=total?Math.round(correct/total*100):100;
@@ -614,7 +870,8 @@ const mcv=document.getElementById('minimap'), mctx=mcv.getContext('2d');
 const MW=140,MH=190,AHEAD=260,BEHIND=50;
 function drawMap(){
   mctx.clearRect(0,0,MW,MH);
-  mctx.fillStyle='rgba(10,16,32,.72)'; mctx.fillRect(0,0,MW,MH);
+  mctx.fillStyle = nightAmt>0.5 ? 'rgba(4,8,20,.8)' : 'rgba(10,16,32,.72)';
+  mctx.fillRect(0,0,MW,MH);
   mctx.fillStyle='#2e3236'; mctx.fillRect(MW/2-18,0,36,MH);
   const toY=z=>MH-((z-(carZ-BEHIND))/(AHEAD+BEHIND))*MH;
   const base=Math.floor(carZ/SPACING);
@@ -642,25 +899,61 @@ function drawMap(){
   }
   if(rules.traffic){
     mctx.fillStyle='#9fd3ff';
-    for(const t of traffic){ const y=toY(t.position.z); if(y<0||y>MH) continue;
+    for(const t of traffic){ if(!t.visible) continue; const y=toY(t.position.z); if(y<0||y>MH) continue;
       mctx.fillRect(MW/2+t.position.x*1.7-2.5,y-3.5,5,7); }
   }
   mctx.fillStyle='#ff4d4d';
   mctx.fillRect(MW/2+lateral*1.7-3.5,toY(carZ)-5.5,7,11);
 }
 
+function updatePanelMods(){
+  const chips=[];
+  if(rules.traffic) chips.push('TRAFFIC');
+  if(rules.lights)  chips.push('RED LIGHTS');
+  if(rules.obj)     chips.push('OBJECTIVES');
+  if(rules.signs)   chips.push('NEON SIGNS');
+  if(rules.race)    chips.push('RACING');
+  chips.push(todName);
+  document.getElementById('panelMods').innerHTML=chips.map(c=>`<span>${c}</span>`).join('');
+}
+
+/* ===== NIGHT VISUALS UPDATE (new in v0.7) ===== */
+function applyNightVisuals(now){
+  for(const g of nightGlows){
+    g.mesh.material.opacity = THREE.MathUtils.lerp(g.d, g.n, nightAmt);
+  }
+  for(const w of windowPanels) w.material.opacity = nightAmt*0.95;
+  starMat.opacity = Math.max(0, nightAmt*0.9 - 0.1);
+  for(const m of lampMats){
+    const b=new THREE.Color(m.userData.base);
+    m.color.copy(b).multiplyScalar(0.55 + nightAmt*0.45);
+  }
+  for(const s of signs){
+    if(!s.visible) continue;
+    const fl = 0.86 + 0.14*Math.sin(now*7 + s.userData.flick);
+    s.userData.neon.material.opacity = (0.08 + nightAmt*0.46) * fl;
+    s.userData.tube.material.opacity = 1;
+    s.userData.tube.material.transparent=false;
+  }
+}
+
 /* ===== loop ===== */
-const clock=new THREE.Clock(); let fpsT=0,fpsN=0;
+const clock=new THREE.Clock(); let fpsT=0,fpsN=0, now=0;
 const warnEl=document.getElementById('warn');
 
 function tick(){
   requestAnimationFrame(tick);
   const dt=Math.min(clock.getDelta(),0.05);
+  now+=dt;
   fpsT+=dt; fpsN++;
   if(fpsT>=0.5){ document.getElementById('fps').textContent=Math.round(fpsN/fpsT); fpsT=0; fpsN=0; }
 
+  advanceTime(dt);
+
   if(running){
     elapsed+=dt;
+    refreshRules();
+
     const base=Math.floor(carZ/SPACING);
     for(let d=-1;d<=3;d++){
       const idx=base+d;
@@ -681,6 +974,22 @@ function tick(){
         for(const c of j.userData.crossCars) c.visible=false;
       }
     }
+
+    if(rules.signs){
+      const baseSlot=Math.floor((carZ-30)/SIGN_SPACING);
+      for(let i=0;i<SIGNS_POOL;i++){
+        const s=signs[i], slot=baseSlot+i;
+        const side=slot%2===0?1:-1;
+        const action=ACTIONS[Math.abs(slot)%4];
+        s.visible=true;
+        s.position.set(side*(ROAD_HALF+5.6),0,slot*SIGN_SPACING+20);
+        s.rotation.y = side<0 ? Math.PI*0.08 : -Math.PI*0.08;
+        if(s.userData.action!==action || s.userData.word!==prompts[action] || s.userData.buf!==buffer){
+          s.userData.action=action; s.userData.word=prompts[action]; s.userData.buf=buffer;
+          paintSign(s);
+        }
+      }
+    } else for(const s of signs) s.visible=false;
 
     let mustStop=false, gap=999, st='green';
     if(rules.lights){
@@ -744,7 +1053,7 @@ function tick(){
         if(t.position.z<carZ-80) respawn(t,carZ);
         if(Math.abs(t.position.x-lateral)<2.1&&Math.abs(t.position.z-carZ)<4.2){ crash(); respawn(t,carZ); }
       }
-      for(let d=0;d<=1;d++){
+      if(rules.lights) for(let d=0;d<=1;d++){
         const j=junctions[mod(base+d,POOL)];
         if(Math.abs(j.position.z-carZ)>26) continue;
         for(const c of j.userData.crossCars){
@@ -776,17 +1085,16 @@ function tick(){
       const p=racePosition();
       document.getElementById('pos').textContent=ord(p);
       const left=Math.max(0,RACE_DIST-carZ);
-      document.getElementById('panelTitle').textContent=
-        `RACE ${raceIndex+1} / 5 — ${TIERS[tier].name}`;
+      document.getElementById('panelTitle').textContent=`RACE ${raceIndex+1}/5 — ${TIERS[tier].name}`;
       document.getElementById('panelText').textContent=
-        `${driverName}: ${ord(p)} place. ${Math.round(left)} m to the finish line.`;
+        `${driverName}: ${ord(p)} place. ${Math.round(left)} m to go. ${RACE_LABELS[raceIndex]}.`;
       document.getElementById('panelFill').style.width=Math.min(100,carZ/RACE_DIST*100)+'%';
       document.getElementById('boostFill').style.width=(boost/3.2*100)+'%';
       if(carZ>=RACE_DIST && !finished){
         const won=p===1;
         score+=won?700:p===2?300:p===3?150:50;
         finish(won?`${ord(p)} — RACE WON`:`${ord(p)} — RACE LOST`,
-          won ? `${driverName} wins race ${raceIndex+1} of 5. The next race moves up to harder words.`
+          won ? `${driverName} wins race ${raceIndex+1} of 5. The next race adds a new twist.`
               : `${driverName} finished ${ord(p)}. Win to unlock the next race.`, won);
       }
     }
@@ -798,17 +1106,17 @@ function tick(){
       if(!rules.obj){
         const nextAt=(tier+1)*step;
         document.getElementById('panelTitle').textContent='LEVEL: '+TIERS[tier].name;
-        document.getElementById('panelText').textContent= tier>=TIERS.length-1
-          ? 'Final level reached. Keep roaming and building your score.'
+        document.getElementById('panelText').textContent =
+          rules.signs ? 'Words are on the neon billboards now. Read them and type.'
+          : tier>=TIERS.length-1 ? `Final level. Neon signs start at ${EASY_SIGNS_AT} m.`
           : `Next level in ${Math.max(0,Math.round(nextAt-carZ))} m.`;
-        document.getElementById('panelFill').style.width=
-          Math.min(100,(carZ-tier*step)/step*100)+'%';
+        document.getElementById('panelFill').style.width =
+          rules.signs ? '100%' : Math.min(100,(carZ-tier*step)/step*100)+'%';
       }
     }
+    updatePanelMods();
 
     road.position.z=carZ; ground.position.z=carZ;
-    sun.position.set(lateral+50,78,carZ+30);
-    sun.target.position.set(lateral,0,carZ); sun.target.updateMatrixWorld();
     if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.style.opacity=0; }
 
     const total=correct+wrong;
@@ -821,6 +1129,14 @@ function tick(){
     document.getElementById('wpm').textContent=elapsed>3?Math.round((chars/5)/(elapsed/60)):0;
     drawMap();
   }
+
+  /* sun follows the car and swings with the time of day */
+  const sunAngle=dayT*Math.PI*2;
+  sun.position.set(lateral+Math.cos(sunAngle)*70, Math.max(10,sunHeight), carZ+30+Math.sin(sunAngle)*40);
+  sun.target.position.set(lateral,0,carZ); sun.target.updateMatrixWorld();
+  if(window.__stars) window.__stars.position.set(lateral,0,carZ);
+
+  applyNightVisuals(now);
 
   camera.position.lerp(new THREE.Vector3(lateral*0.65,4.6,carZ-11.5),0.08);
   camera.lookAt(lateral*0.8,1.6,carZ+12);
@@ -836,7 +1152,7 @@ addEventListener('resize',()=>{
 /* ===== flow ===== */
 let driverName='Driver';
 function startRun(kind){
-  runMode=kind; rules=RULES[kind]; running=true; finished=false;
+  runMode=kind; running=true; finished=false;
   speed=IDLE; lateral=0; carZ=0; heading=0;
   throttle=0; braking=0; steerInput=0; boost=0;
   score=0; combo=1; correct=0; wrong=0; chars=0;
@@ -845,8 +1161,10 @@ function startRun(kind){
   tier=0;
   racers.forEach(r=>r.visible=false);
   finishGate.visible=false;
-  objGroup.visible=rules.obj;
+  objGroup.visible=(kind==='normal');
   gate.visible=false; dropZone.visible=false; parkBay.visible=false;
+  signs.forEach(s=>s.visible=false);
+  refreshRules();
   if(rules.traffic) traffic.forEach((t,i)=>respawn(t,i*24));
   else traffic.forEach(t=>t.visible=false);
   if(rules.obj){ objType=2; spawnObjective(); }
@@ -862,12 +1180,13 @@ function startRun(kind){
   document.getElementById('driverScreen').classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
   mcv.classList.remove('hidden');
-  if(rules.race) toast(`RACE ${raceIndex+1} — GO`,'#38bdf8');
+  if(rules.race) toast(RACE_LABELS[raceIndex].toUpperCase(),'#38bdf8');
 }
 function toMenu(){
   running=false; warnEl.textContent='';
   objGroup.visible=false; finishGate.visible=false;
   racers.forEach(r=>r.visible=false);
+  signs.forEach(s=>s.visible=false);
   document.getElementById('hud').classList.add('hidden');
   document.getElementById('result').classList.add('hidden');
   document.getElementById('driverScreen').classList.add('hidden');
@@ -886,9 +1205,19 @@ function openDriver(){
   document.getElementById('seriesPips').innerHTML=
     [0,1,2,3,4].map(i=>`<div class="pip ${i<wins?'won':''}"></div>`).join('');
   document.getElementById('seriesInfo').textContent=
-    `Races won: ${wins} of 5. Next: race ${raceIndex+1} — ${TIERS[Math.min(TIERS.length-1,raceIndex+1)].name}.`;
+    `Races won: ${wins} of 5. Next: ${RACE_LABELS[raceIndex]} (${TIERS[Math.min(TIERS.length-1,raceIndex+1)].name}).`;
   el.focus();
 }
+document.getElementById('timeRow').addEventListener('click', e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  timeMode=b.dataset.t; LS.set('tdcTime',timeMode);
+  [...document.querySelectorAll('#timeRow button')].forEach(x=>x.classList.toggle('on',x===b));
+});
+(function initTime(){
+  timeMode=LS.get('tdcTime','cycle');
+  [...document.querySelectorAll('#timeRow button')]
+    .forEach(x=>x.classList.toggle('on',x.dataset.t===timeMode));
+})();
 document.getElementById('btnEasy').onclick=()=>startRun('easy');
 document.getElementById('btnNormal').onclick=()=>startRun('normal');
 document.getElementById('btnHard').onclick=openDriver;
