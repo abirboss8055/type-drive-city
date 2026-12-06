@@ -16,6 +16,16 @@
     padding:6px 12px; border-radius:10px; font-size:11px; letter-spacing:.5px; }
   .stat b { font-size:16px; display:block; margin-top:2px; }
   .stat.bad b { color:#ff7676; }
+
+  #missionPanel { position:fixed; left:14px; top:92px; width:260px; z-index:6;
+    background:rgba(10,16,32,.76); border:1px solid rgba(255,255,255,.18);
+    border-radius:12px; padding:12px; pointer-events:none; }
+  #missionPanel h3 { font-size:15px; margin-bottom:8px; letter-spacing:.5px; }
+  #missionPanel p { font-size:13px; opacity:.85; line-height:1.45; }
+  #missionPanel .bar { height:8px; border-radius:99px; background:rgba(255,255,255,.12);
+    overflow:hidden; margin-top:10px; }
+  #missionFill { height:100%; width:0%; background:#4ade80; }
+
   .prompts { position:absolute; bottom:24px; left:0; right:0; display:flex;
     justify-content:center; gap:10px; flex-wrap:wrap; padding:0 8px; }
   .card { pointer-events:auto; cursor:pointer; user-select:none;
@@ -28,6 +38,7 @@
   .card.urge { border-color:#ef4444; background:rgba(150,30,30,.8);
     animation:blink .55s steps(2,start) infinite; }
   @keyframes blink { 50% { opacity:.55; } }
+
   #buffer { position:absolute; bottom:108px; left:0; right:0; text-align:center;
     font-size:22px; letter-spacing:5px; color:#fbbf24; min-height:28px; }
   #hint { position:absolute; bottom:138px; left:0; right:0; text-align:center;
@@ -42,15 +53,29 @@
     border-radius:10px; border:1px solid rgba(255,255,255,.18); z-index:6;
     pointer-events:none; }
   #flash { position:absolute; inset:0; background:#ff2d2d; opacity:0; transition:opacity .25s; }
+
   #menu { position:fixed; inset:0; z-index:10; background:rgba(6,10,22,.93); display:flex;
     flex-direction:column; align-items:center; justify-content:center; gap:14px;
     text-align:center; padding:20px; overflow:auto; }
   #menu h1 { font-size:40px; letter-spacing:2px; }
-  #menu p { max-width:560px; opacity:.8; line-height:1.6; font-size:14px; }
+  #menu p { max-width:610px; opacity:.8; line-height:1.6; font-size:14px; }
   .btn { cursor:pointer; background:#2563eb; border:none; color:#fff;
-    padding:13px 30px; font-size:16px; border-radius:10px; font-weight:600; min-width:260px; }
+    padding:13px 30px; font-size:16px; border-radius:10px; font-weight:600; min-width:280px; }
   .btn.alt { background:#334155; }
+  .btn.mission { background:#16a34a; }
   .btn:hover { filter:brightness(1.15); }
+
+  #result { position:fixed; inset:0; z-index:12; background:rgba(6,10,22,.9);
+    display:flex; align-items:center; justify-content:center; padding:20px; }
+  .resultCard { width:min(520px, 94vw); background:rgba(10,16,32,.96);
+    border:1px solid rgba(255,255,255,.18); border-radius:18px; padding:24px; text-align:center;
+    box-shadow:0 18px 80px rgba(0,0,0,.45); }
+  .resultCard h2 { font-size:32px; margin-bottom:10px; }
+  .resultCard p { opacity:.82; line-height:1.55; margin-bottom:16px; }
+  .resultGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0; }
+  .resultStat { background:rgba(255,255,255,.07); padding:10px; border-radius:10px; font-size:12px; }
+  .resultStat b { display:block; font-size:20px; margin-top:4px; }
+
   .hidden { display:none !important; }
   #ver { position:fixed; left:10px; bottom:8px; font-size:11px; opacity:.6; z-index:6; }
   #err { position:fixed; left:0; right:0; top:0; background:#b91c1c; color:#fff;
@@ -63,7 +88,7 @@
 
 <div id="err"></div>
 <div id="loading">Loading 3D engine…</div>
-<div id="ver">TypeDrive City v0.3</div>
+<div id="ver">TypeDrive City v0.4</div>
 <canvas id="minimap" class="hidden" width="140" height="190"></canvas>
 
 <div id="hud" class="hidden">
@@ -77,6 +102,13 @@
     <div class="stat">DISTANCE <b><span id="dist">0</span> m</b></div>
     <div class="stat">FPS <b id="fps">0</b></div>
   </div>
+
+  <div id="missionPanel" class="hidden">
+    <h3 id="missionTitle">MISSION</h3>
+    <p id="missionText"></p>
+    <div class="bar"><div id="missionFill"></div></div>
+  </div>
+
   <div id="warn"></div>
   <div id="toast"></div>
   <div id="hint"></div>
@@ -87,14 +119,30 @@
 
 <div id="menu" class="hidden">
   <h1>TYPEDRIVE CITY</h1>
-  <p>The car rolls forward on its own. Type ACCELERATE to speed up, BRAKE to slow,
-     LEFT / RIGHT to change lane. Steering straightens by itself.</p>
-  <p><b>New:</b> the city now has junctions with traffic lights. When a light turns red,
-     your cruise cuts out and the BRAKE card flashes. Stop before the white line for +50.
-     Run the red and you get a violation, lose your combo, and cross traffic can hit you.</p>
-  <button class="btn" id="btnEasy">EASY — single letters</button>
-  <button class="btn alt" id="btnNormal">NORMAL — full words</button>
+  <p>Drive by typing. Open City is free driving with traffic lights. Mission Mode adds checkpoints,
+     a delivery stop, parking, timer, results and best score saving.</p>
+  <button class="btn" id="btnOpenEasy">OPEN CITY - EASY</button>
+  <button class="btn alt" id="btnOpenNormal">OPEN CITY - NORMAL</button>
+  <button class="btn mission" id="btnMissionEasy">MISSION MODE - EASY</button>
+  <button class="btn mission" id="btnMissionNormal">MISSION MODE - NORMAL</button>
   <p style="font-size:12px;opacity:.5">Esc returns here. On a phone you can tap the cards.</p>
+</div>
+
+<div id="result" class="hidden">
+  <div class="resultCard">
+    <h2 id="resultTitle">Mission Complete</h2>
+    <p id="resultText"></p>
+    <div class="resultGrid">
+      <div class="resultStat">SCORE <b id="rScore">0</b></div>
+      <div class="resultStat">BEST <b id="rBest">0</b></div>
+      <div class="resultStat">ACCURACY <b id="rAcc">100%</b></div>
+      <div class="resultStat">WPM <b id="rWpm">0</b></div>
+      <div class="resultStat">TIME <b id="rTime">0s</b></div>
+      <div class="resultStat">VIOLATIONS <b id="rViol">0</b></div>
+    </div>
+    <button class="btn mission" id="btnRestartMission">RESTART MISSION</button>
+    <button class="btn alt" id="btnBackMenu" style="margin-top:10px">BACK TO MENU</button>
+  </div>
 </div>
 
 <script>
@@ -122,7 +170,7 @@ try {
 document.getElementById('loading').classList.add('hidden');
 document.getElementById('menu').classList.remove('hidden');
 
-/* ================= renderer / scene ================= */
+/* renderer */
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.domElement.id = 'gl';
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -145,15 +193,14 @@ sun.shadow.camera.top = 80;  sun.shadow.camera.bottom = -80;
 sun.shadow.camera.near = 1;  sun.shadow.camera.far = 280;
 scene.add(sun); scene.add(sun.target);
 
-/* ================= city constants ================= */
-const ROAD_HALF = 9;        // half width of the main road
-const SPACING   = 160;      // metres between junctions
-const INT_HALF  = 12;       // half depth of a junction
+/* constants */
+const ROAD_HALF = 9;
+const SPACING = 160;
+const INT_HALF = 12;
 const BLOCK_LEN = SPACING - INT_HALF*2;
-const LANES     = [-6.4, -2.4, 2.4, 6.4];
-const SIDE_LIMIT = 6.8;     // how far the player may drift sideways
+const LANES = [-6.4, -2.4, 2.4, 6.4];
+const SIDE_LIMIT = 6.8;
 
-/* shared materials */
 const M = {
   road:  new THREE.MeshLambertMaterial({ color:0x2e3236 }),
   cross: new THREE.MeshLambertMaterial({ color:0x33373c }),
@@ -164,19 +211,21 @@ const M = {
   dark:  new THREE.MeshLambertMaterial({ color:0x1b1d21 }),
   lampOn:new THREE.MeshBasicMaterial({ color:0xffe9a8 }),
   trunk: new THREE.MeshLambertMaterial({ color:0x6b4a2f }),
-  leaf:  new THREE.MeshLambertMaterial({ color:0x3f7d35 })
+  leaf:  new THREE.MeshLambertMaterial({ color:0x3f7d35 }),
+  blue:  new THREE.MeshBasicMaterial({ color:0x38bdf8, transparent:true, opacity:.8 }),
+  yellow:new THREE.MeshBasicMaterial({ color:0xfacc15, transparent:true, opacity:.38 }),
+  green: new THREE.MeshBasicMaterial({ color:0x4ade80, transparent:true, opacity:.45 })
 };
 const BUILD_COLORS = [0x8d99ae,0xb08968,0x6d6875,0x9a8c98,0x72757e,0xa4ac86,0xc0b7a4];
-const CAR_COLORS   = [0x2a9d8f,0xe9c46a,0x457b9d,0xf4a261,0xcfd6de,0x7b6ff0,0xe76f51];
+const CAR_COLORS = [0x2a9d8f,0xe9c46a,0x457b9d,0xf4a261,0xcfd6de,0x7b6ff0,0xe76f51];
 
-/* ground + endless road surface that follows the car */
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 1600), M.grass);
 ground.rotation.x = -Math.PI/2; ground.position.y = -0.03; ground.receiveShadow = true;
 scene.add(ground);
 const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2, 1600), M.road);
 road.rotation.x = -Math.PI/2; road.receiveShadow = true; scene.add(road);
 
-/* ================= car builder ================= */
+/* car */
 function buildCar(bodyColor){
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color: bodyColor });
@@ -204,7 +253,7 @@ function buildCar(bodyColor){
   scene.add(g); return g;
 }
 
-/* ================= city block prefab ================= */
+/* city blocks */
 function buildBlock(){
   const g = new THREE.Group();
   for (const side of [-1,1]){
@@ -255,7 +304,7 @@ function buildBlock(){
   scene.add(g); return g;
 }
 
-/* ================= junction prefab ================= */
+/* intersections */
 function buildLightPole(rotY){
   const g = new THREE.Group();
   const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,5.4,8), M.pole);
@@ -270,22 +319,16 @@ function buildLightPole(rotY){
     s.position.set(0, 6.15 - i*0.52, 0.25);
     s.userData.on = c; g.add(s); lamps.push(s);
   });
-  g.rotation.y = rotY;
-  g.userData.lamps = lamps;
-  return g;
+  g.rotation.y = rotY; g.userData.lamps = lamps; return g;
 }
 function setLamps(pole, state){
   const idx = state === 'red' ? 0 : state === 'amber' ? 1 : 2;
-  pole.userData.lamps.forEach((s,i)=>{
-    s.material.color.setHex(i === idx ? s.userData.on : 0x221d1d);
-  });
+  pole.userData.lamps.forEach((s,i)=> s.material.color.setHex(i === idx ? s.userData.on : 0x221d1d));
 }
-
 function buildIntersection(){
   const g = new THREE.Group();
   const cross = new THREE.Mesh(new THREE.PlaneGeometry(150, INT_HALF*2), M.cross);
-  cross.rotation.x = -Math.PI/2; cross.position.y = 0.012; cross.receiveShadow = true;
-  g.add(cross);
+  cross.rotation.x = -Math.PI/2; cross.position.y = 0.012; cross.receiveShadow = true; g.add(cross);
 
   for (const z of [-INT_HALF+2.2, INT_HALF-2.2]){
     for (let i=0;i<7;i++){
@@ -305,7 +348,7 @@ function buildIntersection(){
 
   const mainPoles = [];
   for (const sx of [-1,1]){
-    const p = buildLightPole(sx > 0 ? Math.PI : Math.PI);
+    const p = buildLightPole(Math.PI);
     p.position.set(sx*(ROAD_HALF+1.6), 0.35, -(INT_HALF+1.6));
     g.add(p); mainPoles.push(p);
   }
@@ -323,21 +366,19 @@ function buildIntersection(){
     c.userData.dir = i % 2 ? 1 : -1;
     c.position.set(0, 0, c.userData.dir > 0 ? -5 : 5);
     c.rotation.y = c.userData.dir > 0 ? Math.PI/2 : -Math.PI/2;
-    c.visible = false;
-    g.add(c); crossCars.push(c);
+    c.visible = false; g.add(c); crossCars.push(c);
   }
 
   g.userData = { mainPoles, crossPoles, crossCars };
   scene.add(g); return g;
 }
 
-/* pools: 6 of each so the 5 visible slots never clash */
 const POOL = 6;
 const blocks = [], junctions = [];
 for (let i=0;i<POOL;i++){ blocks.push(buildBlock()); junctions.push(buildIntersection()); }
 const mod = (n,m) => ((n % m) + m) % m;
 
-/* ================= traffic lights ================= */
+/* lights */
 const CYCLE = 20;
 function lightState(idx, t){
   const p = mod(t + idx*6.7, CYCLE);
@@ -356,7 +397,7 @@ function crossProgress(idx, t){
   return (p - 11.2) / 7.1;
 }
 
-/* ================= main-road traffic ================= */
+/* traffic */
 const traffic = [];
 for (let i=0;i<10;i++) traffic.push(buildCar(CAR_COLORS[i % 7]));
 function respawn(t, aheadOf){
@@ -365,7 +406,61 @@ function respawn(t, aheadOf){
   t.userData.speed = t.userData.cruise;
 }
 
-/* ================= typing ================= */
+/* mission markers */
+const missionGroup = new THREE.Group();
+scene.add(missionGroup);
+missionGroup.visible = false;
+
+const CHECKPOINTS = [90, 190, 310, 440, 590];
+const DELIVERY_Z = 735;
+const PARK_Z = 900;
+const PARK_X = -5.7;
+const MISSION_LIMIT = 155;
+
+const checkpointGates = [];
+function makeGate(z, num){
+  const g = new THREE.Group();
+  const left = new THREE.Mesh(new THREE.BoxGeometry(0.35,5,0.35), M.blue);
+  const right = left.clone();
+  left.position.set(7.2,2.5,0); right.position.set(-7.2,2.5,0);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(14.8,0.35,0.35), M.blue);
+  top.position.set(0,5,0);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(5.5,1.1,0.18), M.blue);
+  plate.position.set(0,5.75,0);
+  g.add(left,right,top,plate);
+  g.position.z = z;
+  g.userData.label = num;
+  missionGroup.add(g);
+  checkpointGates.push(g);
+}
+CHECKPOINTS.forEach((z,i)=>makeGate(z,i+1));
+
+const deliveryZone = new THREE.Group();
+const dz = new THREE.Mesh(new THREE.BoxGeometry(13,0.04,16), M.yellow);
+dz.position.set(0,0.08,0); deliveryZone.add(dz);
+const dp1 = new THREE.Mesh(new THREE.BoxGeometry(0.25,2.8,0.25), M.yellow);
+dp1.position.set(-7,1.4,-8); const dp2 = dp1.clone(); dp2.position.x = 7;
+deliveryZone.add(dp1,dp2);
+deliveryZone.position.z = DELIVERY_Z;
+missionGroup.add(deliveryZone);
+
+const parkingZone = new THREE.Group();
+const bay = new THREE.Mesh(new THREE.BoxGeometry(4.8,0.05,14), M.green);
+bay.position.set(PARK_X,0.09,0); parkingZone.add(bay);
+for (const [x,z,w,d] of [[PARK_X-2.5,0,.18,14],[PARK_X+2.5,0,.18,14],[PARK_X,7,5,.18],[PARK_X,-7,5,.18]]){
+  const line = new THREE.Mesh(new THREE.BoxGeometry(w,0.08,d), M.paint);
+  line.position.set(x,0.14,z); parkingZone.add(line);
+}
+parkingZone.position.z = PARK_Z;
+missionGroup.add(parkingZone);
+
+function updateMissionMarkerVisibility(){
+  checkpointGates.forEach((g,i)=> g.visible = runMode === 'mission' && missionStage === 0 && i >= nextCheckpoint);
+  deliveryZone.visible = runMode === 'mission' && missionStage === 1;
+  parkingZone.visible = runMode === 'mission' && missionStage === 2;
+}
+
+/* typing */
 const ACTIONS = ['accel','brake','left','right'];
 const LABEL = { accel:'ACCELERATE', brake:'BRAKE', left:'LEFT', right:'RIGHT' };
 const WORDS = {
@@ -409,17 +504,18 @@ function pulse(a){
   setTimeout(()=> el.classList.remove('hit'), 150);
 }
 
-/* ================= state ================= */
-/* camera looks down +Z, so +X is the LEFT of the screen */
+/* state */
 let speed = 0, lateral = 0, carZ = 0, heading = 0;
 let throttle = 0, braking = 0, steerInput = 0;
 let score = 0, combo = 1, correct = 0, wrong = 0, chars = 0;
-let violations = 0, elapsed = 0, running = false;
-let judged = {};
+let violations = 0, elapsed = 0, running = false, judged = {};
+let runMode = 'open', lastTypingMode = 'easy';
+let missionStage = 0, nextCheckpoint = 0, parkingHold = 0;
+
 const IDLE_SPEED = 8, MAX_SPEED = 36;
 const STEER_LEFT = 0.7, STEER_RIGHT = -0.7;
-
 const car = buildCar(0xd62828);
+
 const toastEl = document.getElementById('toast');
 let toastT = 0;
 function toast(msg, color){
@@ -469,7 +565,108 @@ function crash(){
   flash.style.opacity = .55; setTimeout(()=> flash.style.opacity = 0, 160);
 }
 
-/* ================= minimap ================= */
+/* mission logic */
+const missionPanel = document.getElementById('missionPanel');
+const missionTitle = document.getElementById('missionTitle');
+const missionText = document.getElementById('missionText');
+const missionFill = document.getElementById('missionFill');
+
+function updateMission(dt){
+  const left = Math.max(0, MISSION_LIMIT - elapsed);
+  if (left <= 0) return finishMission(false, 'Time Up', 'Mission failed. You ran out of time.');
+
+  if (missionStage === 0){
+    const z = CHECKPOINTS[nextCheckpoint];
+    missionTitle.textContent = `CHECKPOINT ${nextCheckpoint + 1} / ${CHECKPOINTS.length}`;
+    missionText.textContent = `Drive through the blue gate. Time left: ${Math.ceil(left)}s`;
+    missionFill.style.width = `${(nextCheckpoint / CHECKPOINTS.length) * 100}%`;
+
+    if (carZ >= z - 2){
+      score += 100; combo = Math.min(combo + 2, 15);
+      toast(`CHECKPOINT ${nextCheckpoint + 1}  +100`, '#38bdf8');
+      nextCheckpoint++;
+      updateMissionMarkerVisibility();
+      if (nextCheckpoint >= CHECKPOINTS.length){
+        missionStage = 1;
+        missionFill.style.width = '55%';
+        toast('DELIVERY OBJECTIVE UNLOCKED', '#facc15');
+      }
+    }
+  }
+
+  if (missionStage === 1){
+    const gap = DELIVERY_Z - carZ;
+    missionTitle.textContent = 'DELIVERY STOP';
+    missionText.textContent = gap > 0
+      ? `Stop inside the yellow zone in ${Math.max(0, Math.round(gap))} m. Time left: ${Math.ceil(left)}s`
+      : `Stop now inside the yellow zone. Time left: ${Math.ceil(left)}s`;
+    missionFill.style.width = '65%';
+
+    if (Math.abs(carZ - DELIVERY_Z) < 10 && Math.abs(lateral) < 6.8 && speed < 2.5){
+      score += 250; combo = Math.min(combo + 3, 15);
+      missionStage = 2;
+      updateMissionMarkerVisibility();
+      toast('DELIVERY COMPLETE  +250', '#facc15');
+    }
+    if (carZ > DELIVERY_Z + 35){
+      finishMission(false, 'Delivery Missed', 'You passed the delivery zone without stopping.');
+    }
+  }
+
+  if (missionStage === 2){
+    const gap = PARK_Z - carZ;
+    missionTitle.textContent = 'PARKING CHALLENGE';
+    missionText.textContent = gap > 0
+      ? `Move to the right-side green bay in ${Math.max(0, Math.round(gap))} m, then stop.`
+      : `Hold the car inside the green bay for 1.4 seconds.`;
+
+    const inside = Math.abs(carZ - PARK_Z) < 12 && Math.abs(lateral - PARK_X) < 2.6 && speed < 1.4;
+    if (inside) parkingHold += dt; else parkingHold = Math.max(0, parkingHold - dt*0.7);
+    missionFill.style.width = `${75 + Math.min(25, parkingHold / 1.4 * 25)}%`;
+
+    if (inside) toast(`PARKING HOLD ${(parkingHold).toFixed(1)}s`, '#4ade80');
+    if (parkingHold >= 1.4){
+      score += 400;
+      finishMission(true, 'Mission Complete', 'Great driving. Checkpoints, delivery and parking are complete.');
+    }
+    if (carZ > PARK_Z + 30){
+      finishMission(false, 'Parking Missed', 'You passed the parking bay without stopping inside it.');
+    }
+  }
+}
+
+function getBestMission(){
+  try { return Number(localStorage.getItem('tdcBestMission') || 0); }
+  catch(e){ return 0; }
+}
+function setBestMission(v){
+  try { localStorage.setItem('tdcBestMission', String(v)); } catch(e){}
+}
+
+function finishMission(success, title, text){
+  if (!running) return;
+  running = false;
+  missionGroup.visible = false;
+  missionPanel.classList.add('hidden');
+  document.getElementById('result').classList.remove('hidden');
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultText').textContent = text;
+
+  const total = correct + wrong;
+  const acc = total ? Math.round(correct/total*100) : 100;
+  const wpm = elapsed > 3 ? Math.round((chars/5) / (elapsed/60)) : 0;
+  let best = getBestMission();
+  if (success && score > best){ best = score; setBestMission(best); }
+
+  document.getElementById('rScore').textContent = score;
+  document.getElementById('rBest').textContent = best;
+  document.getElementById('rAcc').textContent = acc + '%';
+  document.getElementById('rWpm').textContent = wpm;
+  document.getElementById('rTime').textContent = Math.round(elapsed) + 's';
+  document.getElementById('rViol').textContent = violations;
+}
+
+/* minimap */
 const mcv = document.getElementById('minimap'), mctx = mcv.getContext('2d');
 const MW = 140, MH = 190, AHEAD = 260, BEHIND = 50;
 function drawMap(){
@@ -479,6 +676,7 @@ function drawMap(){
   const range = AHEAD + BEHIND;
   const toY = z => MH - ((z - (carZ - BEHIND)) / range) * MH;
   const base = Math.floor(carZ / SPACING);
+
   for (let d=-1; d<=3; d++){
     const idx = base + d, y = toY(idx*SPACING);
     if (y < -14 || y > MH+14) continue;
@@ -487,6 +685,18 @@ function drawMap(){
     mctx.fillStyle = st==='green' ? '#2bd96b' : st==='amber' ? '#ffb020' : '#ff2d2d';
     mctx.fillRect(MW/2-18, y-3, 36, 6);
   }
+
+  if (runMode === 'mission'){
+    const points = missionStage === 0 ? CHECKPOINTS.slice(nextCheckpoint) :
+      missionStage === 1 ? [DELIVERY_Z] : [PARK_Z];
+    for (const z of points){
+      const y = toY(z);
+      if (y < 0 || y > MH) continue;
+      mctx.fillStyle = missionStage === 0 ? '#38bdf8' : missionStage === 1 ? '#facc15' : '#4ade80';
+      mctx.beginPath(); mctx.arc(MW/2, y, 6, 0, Math.PI*2); mctx.fill();
+    }
+  }
+
   mctx.fillStyle = '#9fd3ff';
   for (const t of traffic){
     const y = toY(t.position.z);
@@ -498,7 +708,7 @@ function drawMap(){
   mctx.fillRect(MW/2 + lateral*1.7 - 3.5, py-5.5, 7, 11);
 }
 
-/* ================= loop ================= */
+/* loop */
 const clock = new THREE.Clock();
 let fpsT = 0, fpsN = 0;
 const warnEl = document.getElementById('warn');
@@ -512,7 +722,6 @@ function tick(){
   if (running){
     elapsed += dt;
 
-    /* --- place blocks and junctions around the car --- */
     const base = Math.floor(carZ / SPACING);
     for (let d=-1; d<=3; d++){
       const idx = base + d;
@@ -533,7 +742,6 @@ function tick(){
       }
     }
 
-    /* --- next junction logic --- */
     const nextIdx = Math.ceil((carZ + 1) / SPACING);
     const stopZ = nextIdx * SPACING - INT_HALF - 0.5;
     const st = lightState(nextIdx, elapsed);
@@ -542,8 +750,8 @@ function tick(){
 
     if (mustStop){
       warnEl.textContent = st === 'red'
-        ? `RED LIGHT IN ${Math.max(0, Math.round(gap))} m — TYPE ${prompts.brake.toUpperCase()}`
-        : `AMBER IN ${Math.max(0, Math.round(gap))} m — SLOW DOWN`;
+        ? `RED LIGHT IN ${Math.max(0, Math.round(gap))} m - TYPE ${prompts.brake.toUpperCase()}`
+        : `AMBER IN ${Math.max(0, Math.round(gap))} m - SLOW DOWN`;
       const bc = document.getElementById('card-brake'); if (bc) bc.classList.add('urge');
     } else {
       warnEl.textContent = '';
@@ -563,7 +771,6 @@ function tick(){
       } else judged[nextIdx] = 'ok';
     }
 
-    /* --- speed --- */
     throttle = Math.max(0, throttle - dt);
     braking  = Math.max(0, braking  - dt);
     const cruiseAllowed = !(mustStop && gap < 62);
@@ -574,7 +781,6 @@ function tick(){
     else speed += 5 * dt;
     speed = Math.max(0, Math.min(speed, MAX_SPEED));
 
-    /* --- steering --- */
     steerInput *= Math.pow(0.02, dt);
     heading += steerInput * dt * 1.6;
     heading *= Math.pow(0.08, dt);
@@ -587,7 +793,6 @@ function tick(){
     car.rotation.y = THREE.MathUtils.clamp(heading * 1.6, -0.45, 0.45);
     for (const w of car.userData.wheels) w.rotation.x += speed * dt * 1.6;
 
-    /* --- main-road traffic obeys lights --- */
     for (const t of traffic){
       const ni = Math.ceil((t.position.z + 1) / SPACING);
       const ts = lightState(ni, elapsed);
@@ -601,7 +806,6 @@ function tick(){
           Math.abs(t.position.z - carZ) < 4.2){ crash(); respawn(t, carZ); }
     }
 
-    /* --- cross traffic collision at the nearest junction --- */
     for (let d=0; d<=1; d++){
       const idx = base + d, j = junctions[mod(idx, POOL)];
       if (Math.abs(j.position.z - carZ) > 26) continue;
@@ -613,6 +817,9 @@ function tick(){
         }
       }
     }
+
+    if (runMode === 'mission') updateMission(dt);
+    updateMissionMarkerVisibility();
 
     road.position.z = carZ; ground.position.z = carZ;
     sun.position.set(lateral + 50, 78, carZ + 30);
@@ -644,26 +851,47 @@ addEventListener('resize', ()=>{
   renderer.setSize(innerWidth, innerHeight);
 });
 
-function start(m){
-  mode = m; running = true;
+/* start/menu */
+function startGame(kind, typingMode){
+  runMode = kind;
+  lastTypingMode = typingMode;
+  mode = typingMode;
+  running = true;
   speed = IDLE_SPEED; lateral = 0; carZ = 0; heading = 0;
   throttle = 0; braking = 0; steerInput = 0;
   score = 0; combo = 1; correct = 0; wrong = 0; chars = 0;
   violations = 0; elapsed = 0; judged = {};
+  missionStage = 0; nextCheckpoint = 0; parkingHold = 0;
   traffic.forEach((t,i)=> respawn(t, i*24));
   newPrompts();
+
+  missionGroup.visible = kind === 'mission';
+  missionPanel.classList.toggle('hidden', kind !== 'mission');
+  updateMissionMarkerVisibility();
+
+  document.getElementById('result').classList.add('hidden');
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
   mcv.classList.remove('hidden');
+
+  if (kind === 'mission') toast('MISSION STARTED', '#38bdf8');
 }
 function toMenu(){
   running = false; warnEl.textContent = '';
+  missionGroup.visible = false;
   document.getElementById('hud').classList.add('hidden');
+  document.getElementById('result').classList.add('hidden');
+  missionPanel.classList.add('hidden');
   mcv.classList.add('hidden');
   document.getElementById('menu').classList.remove('hidden');
 }
-document.getElementById('btnEasy').onclick   = ()=> start('easy');
-document.getElementById('btnNormal').onclick = ()=> start('normal');
+
+document.getElementById('btnOpenEasy').onclick = ()=> startGame('open', 'easy');
+document.getElementById('btnOpenNormal').onclick = ()=> startGame('open', 'normal');
+document.getElementById('btnMissionEasy').onclick = ()=> startGame('mission', 'easy');
+document.getElementById('btnMissionNormal').onclick = ()=> startGame('mission', 'normal');
+document.getElementById('btnRestartMission').onclick = ()=> startGame('mission', lastTypingMode);
+document.getElementById('btnBackMenu').onclick = ()=> toMenu();
 </script>
 </body>
 </html>
