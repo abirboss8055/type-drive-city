@@ -1,9 +1,9 @@
-/* TypeDrive City v0.8 — procedural Web Audio sound system (no audio files needed) */
+/* TypeDrive City v0.9 — procedural Web Audio, quieter and smoother engine */
 import { LS } from './config.js';
 
 let ctx = null, master = null, sfxBus = null, engineBus = null;
-let engineOsc = null, engineOsc2 = null, engineGain = null, engineFilter = null;
-let noiseBuf = null, ambGain = null, ambSrc = null;
+let oscSub = null, oscMain = null, oscSaw = null, engFilter = null, engShelf = null;
+let noiseBuf = null, ambGain = null;
 let enabled = LS.get('tdcSound', '1') === '1';
 let volume = Number(LS.get('tdcVolume', '0.7'));
 let ready = false;
@@ -16,7 +16,6 @@ function makeNoise(){
   return buf;
 }
 
-/* must be called from a click/keypress; browsers block sound before that */
 export function unlock(){
   if (ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -24,27 +23,35 @@ export function unlock(){
   ctx = new AC();
   master = ctx.createGain(); master.connect(ctx.destination);
   sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
-  engineBus = ctx.createGain(); engineBus.gain.value = 0; engineBus.connect(master);
+  engineBus = ctx.createGain(); engineBus.gain.value = 0;
   noiseBuf = makeNoise();
 
-  engineOsc = ctx.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 55;
-  engineOsc2 = ctx.createOscillator(); engineOsc2.type = 'square'; engineOsc2.frequency.value = 110;
-  engineFilter = ctx.createBiquadFilter(); engineFilter.type = 'lowpass'; engineFilter.frequency.value = 400;
-  engineGain = ctx.createGain(); engineGain.gain.value = 0.18;
-  const g2 = ctx.createGain(); g2.gain.value = 0.06;
-  engineOsc.connect(engineFilter); engineOsc2.connect(g2); g2.connect(engineFilter);
-  engineFilter.connect(engineGain); engineGain.connect(engineBus);
-  engineOsc.start(); engineOsc2.start();
+  /* warm engine: sine sub + triangle fundamental + a quiet saw for texture */
+  engShelf = ctx.createBiquadFilter(); engShelf.type = 'highshelf';
+  engShelf.frequency.value = 1100; engShelf.gain.value = -16;
+  engFilter = ctx.createBiquadFilter(); engFilter.type = 'lowpass';
+  engFilter.frequency.value = 260; engFilter.Q.value = 0.6;
 
-  /* soft city ambience: filtered noise */
-  ambSrc = ctx.createBufferSource(); ambSrc.buffer = noiseBuf; ambSrc.loop = true;
-  const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 260;
+  oscSub = ctx.createOscillator(); oscSub.type = 'sine'; oscSub.frequency.value = 26;
+  const gSub = ctx.createGain(); gSub.gain.value = 0.5;
+  oscMain = ctx.createOscillator(); oscMain.type = 'triangle'; oscMain.frequency.value = 52;
+  const gMain = ctx.createGain(); gMain.gain.value = 0.34;
+  oscSaw = ctx.createOscillator(); oscSaw.type = 'sawtooth'; oscSaw.frequency.value = 52;
+  const gSaw = ctx.createGain(); gSaw.gain.value = 0.07;
+
+  oscSub.connect(gSub); oscMain.connect(gMain); oscSaw.connect(gSaw);
+  gSub.connect(engFilter); gMain.connect(engFilter); gSaw.connect(engFilter);
+  engFilter.connect(engShelf); engShelf.connect(engineBus); engineBus.connect(master);
+  oscSub.start(); oscMain.start(); oscSaw.start();
+
+  /* barely-there city bed */
+  const ambSrc = ctx.createBufferSource(); ambSrc.buffer = noiseBuf; ambSrc.loop = true;
+  const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 190;
   ambGain = ctx.createGain(); ambGain.gain.value = 0;
   ambSrc.connect(af); af.connect(ambGain); ambGain.connect(master);
   ambSrc.start();
 
-  ready = true;
-  applyVolume();
+  ready = true; applyVolume();
 }
 
 function applyVolume(){
@@ -56,29 +63,28 @@ export function setVolume(v){ volume = Math.max(0, Math.min(1, v)); LS.set('tdcV
 export function isEnabled(){ return enabled; }
 export function getVolume(){ return volume; }
 
-/* driving loop, call every frame */
 export function updateEngine(speed, maxSpeed, boosting, running){
   if (!ready) return;
   const t = ctx.currentTime;
   const r = Math.min(1, speed / Math.max(1, maxSpeed));
-  const target = running ? 0.55 + r * 0.45 : 0;
-  engineBus.gain.setTargetAtTime(target * 0.5, t, 0.12);
-  const base = 48 + r * 120 + (boosting ? 25 : 0);
-  engineOsc.frequency.setTargetAtTime(base, t, 0.08);
-  engineOsc2.frequency.setTargetAtTime(base * 2.01, t, 0.08);
-  engineFilter.frequency.setTargetAtTime(300 + r * 1400 + (boosting ? 600 : 0), t, 0.1);
-  ambGain.gain.setTargetAtTime(running ? 0.05 : 0.0, t, 0.5);
+  /* quieter overall: peak engine bus gain is now 0.26 instead of 0.5 */
+  engineBus.gain.setTargetAtTime(running ? 0.11 + r * 0.15 : 0, t, 0.18);
+  const base = 34 + r * 74 + (boosting ? 14 : 0);
+  oscSub.frequency.setTargetAtTime(base * 0.5, t, 0.14);
+  oscMain.frequency.setTargetAtTime(base, t, 0.12);
+  oscSaw.frequency.setTargetAtTime(base * 1.005, t, 0.12);
+  engFilter.frequency.setTargetAtTime(210 + r * 620 + (boosting ? 220 : 0), t, 0.16);
+  ambGain.gain.setTargetAtTime(running ? 0.022 : 0, t, 0.6);
 }
 
-/* tone helper */
 function tone(freq, dur, type = 'sine', vol = 0.3, slideTo = null, when = 0){
-  if (!ready || !enabled) return;
+  if (!ready || !enabled || vol <= 0.0005) return;
   const t = ctx.currentTime + when;
   const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
-  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(sfxBus);
   o.start(t); o.stop(t + dur + 0.02);
@@ -95,21 +101,20 @@ function burst(dur, vol = 0.4, filterHz = 1200, type = 'lowpass'){
   s.start(t); s.stop(t + dur + 0.02);
 }
 
-/* game events */
 export const sfx = {
-  key(){ tone(1800, 0.04, 'square', 0.06); },
-  word(){ tone(660, 0.08, 'triangle', 0.22); tone(990, 0.12, 'triangle', 0.2, null, 0.06); },
-  wrong(){ tone(160, 0.18, 'sawtooth', 0.18, 90); },
-  crash(){ burst(0.35, 0.6, 500); tone(70, 0.3, 'sine', 0.5, 35); },
-  boost(){ burst(0.45, 0.25, 2500, 'bandpass'); tone(300, 0.4, 'sine', 0.18, 900); },
-  brake(){ burst(0.25, 0.18, 900, 'highpass'); },
-  mission(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.22, null, i * 0.08)); },
-  levelUp(){ [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'square', 0.14, null, i * 0.09)); },
-  warn(){ tone(880, 0.09, 'square', 0.12); tone(880, 0.09, 'square', 0.12, null, 0.16); },
-  violation(){ tone(220, 0.35, 'sawtooth', 0.25, 110); burst(0.2, 0.2, 700); },
-  count(){ tone(440, 0.12, 'square', 0.2); },
-  go(){ tone(880, 0.35, 'square', 0.25); },
-  win(){ [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.25, 'triangle', 0.24, null, i * 0.1)); },
-  lose(){ [392, 349, 311, 262].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.14, null, i * 0.16)); },
-  click(){ tone(1200, 0.05, 'sine', 0.1); }
+  key(){ tone(1500, 0.035, 'sine', 0.05); },
+  word(){ tone(620, 0.07, 'triangle', 0.16); tone(930, 0.1, 'triangle', 0.13, null, 0.055); },
+  wrong(){ tone(150, 0.16, 'triangle', 0.14, 95); },
+  crash(){ burst(0.32, 0.45, 420); tone(64, 0.28, 'sine', 0.38, 34); },
+  boost(){ burst(0.4, 0.16, 2200, 'bandpass'); tone(280, 0.36, 'sine', 0.13, 820); },
+  brake(){ burst(0.22, 0.12, 820, 'highpass'); },
+  mission(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.15, 'triangle', 0.17, null, i * 0.075)); },
+  levelUp(){ [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.13, null, i * 0.085)); },
+  warn(){ tone(820, 0.08, 'square', 0.1); tone(820, 0.08, 'square', 0.1, null, 0.15); },
+  violation(){ tone(210, 0.3, 'triangle', 0.2, 108); burst(0.18, 0.15, 620); },
+  count(){ tone(430, 0.11, 'triangle', 0.17); },
+  go(){ tone(860, 0.32, 'triangle', 0.22); },
+  win(){ [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.23, 'triangle', 0.19, null, i * 0.095)); },
+  lose(){ [392, 349, 311, 262].forEach((f, i) => tone(f, 0.28, 'triangle', 0.12, null, i * 0.15)); },
+  click(){ tone(1100, 0.045, 'sine', 0.08); }
 };

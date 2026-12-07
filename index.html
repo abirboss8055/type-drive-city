@@ -10,37 +10,49 @@
 
 <div id="err"></div>
 <div id="loading">Loading 3D engine…</div>
-<div id="ver">TypeDrive City v0.8</div>
+<div id="ver">TypeDrive City v0.9</div>
 <div id="vignette"></div>
-<canvas id="minimap" class="hidden" width="140" height="190"></canvas>
 
 <div id="hud" class="hidden">
-  <div class="top">
-    <div class="stat">SPEED <b><span id="speed">0</span> km/h</b></div>
-    <div class="stat">SCORE <b id="score">0</b></div>
-    <div class="stat">COMBO <b id="combo">x1</b></div>
-    <div class="stat">ACCURACY <b><span id="acc">100</span>%</b></div>
-    <div class="stat">WPM <b id="wpm">0</b></div>
-    <div class="stat time">TIME <b id="tod">DAY</b></div>
-    <div class="stat bad hidden" id="violBox">VIOLATIONS <b id="viol">0</b></div>
-    <div class="stat good hidden" id="posBox">POSITION <b id="pos">1st</b></div>
-    <div class="stat">DISTANCE <b><span id="dist">0</span> m</b></div>
-    <div class="stat">FPS <b id="fps">0</b></div>
+
+  <div id="topLeft">
+    <div class="chip warmb" id="timeChip"><span>TIME <b id="tod">DAY</b></span><span id="clock">09:00</span></div>
+    <div id="sidePanel">
+      <h3 id="panelTitle">LEVEL</h3>
+      <p id="panelText"></p>
+      <div class="bar"><i id="panelFill"></i></div>
+      <div class="mods" id="panelMods"></div>
+      <div id="boostWrap"><span>BOOST</span><div class="bar"><i id="boostFill"></i></div></div>
+    </div>
   </div>
 
-  <div id="sidePanel" class="hidden">
-    <h3 id="panelTitle">LEVEL</h3>
-    <p id="panelText"></p>
-    <div class="bar"><i id="panelFill"></i></div>
-    <div class="mods" id="panelMods"></div>
-    <div id="boostWrap"><span>BOOST</span><div class="bar"><i id="boostFill"></i></div></div>
+  <div id="topRight">
+    <div class="chip">SCORE <b id="score">0</b></div>
+    <div class="chip good">COMBO <b id="combo">x1</b></div>
+    <div class="chip">ACCURACY <b><span id="acc">100</span>%</b></div>
+    <div class="chip">WPM <b id="wpm">0</b></div>
+    <div class="chip good hidden" id="posBox">POSITION <b id="pos">1st</b></div>
+    <div class="chip bad hidden" id="violBox">VIOLATIONS <b id="viol">0</b></div>
   </div>
 
+  <div id="mirror">
+    <div id="mirrorLabel">REAR VIEW — TYPE TO DRIVE</div>
+    <div class="prompts" id="prompts"></div>
+  </div>
+
+  <div id="hint"></div>
   <div id="warn"></div>
   <div id="countdown"></div>
   <div id="toast"></div>
-  <div id="hint"></div>
-  <div class="prompts" id="prompts"></div>
+
+  <div id="speedoWrap"><canvas id="speedo" width="170" height="170"></canvas></div>
+
+  <div id="mapWrap">
+    <div class="chip" id="distChip">DISTANCE <b><span id="dist">0</span> m</b></div>
+    <canvas id="minimap" width="140" height="186"></canvas>
+  </div>
+
+  <div id="fpsChip">FPS <span id="fps">0</span></div>
   <div id="flash"></div>
 </div>
 
@@ -50,22 +62,35 @@
      words, then the words move onto roadside billboards.<br>
      <b>NORMAL</b> — same ladder twice as fast, plus traffic, red lights and rolling objectives.<br>
      <b>HARD</b> — 5-race series. Race 3 adds traffic, race 4 moves words to billboards, race 5 has both.</p>
-  <p style="opacity:.95">New in v0.8: auto headlights at night, engine and action sound effects,
-     and sharper graphics with real asphalt, lit buildings and reflective cars.</p>
-  <div class="timeRow" id="timeRow">
+  <p style="opacity:.95">New in v0.9: smooth momentum driving, a cockpit HUD with speedometer and
+     rear-view word mirror, softer headlights, better cars and trees, and a big speed fix for long runs.</p>
+
+  <div class="optTitle">TIME OF DAY</div>
+  <div class="optRow" id="timeRow">
     <button data-t="cycle" class="on">AUTO CYCLE</button>
     <button data-t="day">ALWAYS DAY</button>
     <button data-t="dusk">ALWAYS DUSK</button>
     <button data-t="night">ALWAYS NIGHT</button>
   </div>
-  <div class="timeRow">
+
+  <div class="optTitle">GRAPHICS</div>
+  <div class="optRow" id="qualityRow">
+    <button data-q="auto" class="on">AUTO</button>
+    <button data-q="high">HIGH</button>
+    <button data-q="medium">MEDIUM</button>
+    <button data-q="low">LOW</button>
+  </div>
+
+  <div class="optTitle">SOUND</div>
+  <div class="optRow">
     <button id="soundToggle" class="on">SOUND: ON</button>
     <label>VOLUME <input type="range" id="volume" min="0" max="1" step="0.05" value="0.7" /></label>
   </div>
+
   <button class="btn" id="btnEasy">EASY — OPEN ROAMING</button>
   <button class="btn alt" id="btnNormal">NORMAL — CITY RULES + MISSIONS</button>
   <button class="btn green" id="btnHard">HARD — RACE SERIES</button>
-  <p style="font-size:12px;opacity:.5">Esc returns here. On a phone you can tap the cards.</p>
+  <p style="font-size:12px;opacity:.5">Esc returns here. On a phone you can tap the cards in the mirror.</p>
 </div>
 
 <div id="driverScreen" class="screen hidden">

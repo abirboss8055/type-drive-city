@@ -1,6 +1,6 @@
-/* TypeDrive City v0.8 — shared settings and data */
+/* TypeDrive City v0.9 — shared settings and data */
 
-export const VERSION = 'v0.8';
+export const VERSION = 'v0.9';
 
 /* world geometry */
 export const ROAD_HALF = 9;
@@ -18,18 +18,28 @@ export const NORMAL_STEP = 450;
 export const EASY_SIGNS_AT = 5300;
 export const NORMAL_SIGNS_AT = 3200;
 
-/* driving */
-export const IDLE_SPEED = 8;
+/* driving model — smooth target based, no impulses */
+export const DRIVE = {
+  ACCEL: 15,          /* m/s^2 the car can gain */
+  BOOST_ACCEL: 24,
+  BRAKE: 26,          /* m/s^2 the car can shed */
+  WORD_BOOST: 3.6,    /* m/s added to the target per accelerate word */
+  BRAKE_CUT: 7.5,     /* m/s removed from the target per brake word */
+  TARGET_DECAY: 1.6,  /* m/s per second the target falls back */
+  CRUISE_FLOOR: 8,    /* idle rolling speed */
+  LANE_STEP: 3.2,     /* metres moved sideways per left/right word */
+  LANE_EASE: 3.0,     /* how fast the car glides to the lane target */
+  NUDGE: 1.2          /* arrow-key sideways nudge */
+};
 export const MAX_SPEED_NORMAL = 36;
 export const MAX_SPEED_RACE = 44;
-export const STEER_L = 0.7;
-export const STEER_R = -0.7;
 
 /* traffic lights */
 export const LIGHT_CYCLE = 20;
 
 /* day-night */
 export const DAY_CYCLE = 180;
+export const HEADLIGHT_ON_AT = 0.3;
 export const SKY_KEYS = [
   { t:0.00, sky:0xf2a97e, fog:0xf0b893, sun:0xffc48a, sunI:1.6, hemiSky:0xffd9b8, hemiGnd:0x3b3630, hemiI:0.9, night:0.35, fogNear:80, fogFar:300, sunY:26 },
   { t:0.16, sky:0x9fc1e8, fog:0x9fc1e8, sun:0xfff2d8, sunI:2.6, hemiSky:0xcfe4ff, hemiGnd:0x30343c, hemiI:1.2, night:0.00, fogNear:90, fogFar:330, sunY:78 },
@@ -40,12 +50,11 @@ export const SKY_KEYS = [
   { t:1.00, sky:0xf2a97e, fog:0xf0b893, sun:0xffc48a, sunI:1.6, hemiSky:0xffd9b8, hemiGnd:0x3b3630, hemiI:0.9, night:0.35, fogNear:80, fogFar:300, sunY:26 }
 ];
 
-/* headlights switch on when night amount passes this */
-export const HEADLIGHT_ON_AT = 0.3;
-
 /* billboards */
 export const SIGNS_POOL = 8;
 export const SIGN_SPACING = 50;
+export const SIGN_W = 640;
+export const SIGN_H = 320;
 export const SIGN_COLORS = {
   accel:{ bg:'#07200f', ink:'#4ade80', hex:0x4ade80 },
   brake:{ bg:'#220707', ink:'#ff6b6b', hex:0xff6b6b },
@@ -68,6 +77,14 @@ export const BUILD_COLORS = [0x8d99ae, 0xb08968, 0x6d6875, 0x9a8c98, 0x72757e, 0
 export const CAR_COLORS = [0x2a9d8f, 0xe9c46a, 0x457b9d, 0xf4a261, 0xcfd6de, 0x7b6ff0, 0xe76f51];
 export const RACER_COLORS = [0x1d4ed8, 0x15803d, 0x7e22ce];
 export const PLAYER_COLOR = 0xd62828;
+export const LEAF_COLORS = [0x3f7d35, 0x4a8c3a, 0x356b2d, 0x5b9942];
+
+/* quality presets */
+export const QUALITY = {
+  high:   { pr: 2,   shadow: 2048, shadows: true,  aniso: 8 },
+  medium: { pr: 1.4, shadow: 1024, shadows: true,  aniso: 4 },
+  low:    { pr: 1,   shadow: 512,  shadows: false, aniso: 1 }
+};
 
 /* typing */
 export const ACTIONS = ['accel', 'brake', 'left', 'right'];
@@ -92,7 +109,6 @@ export const RACE_LABELS = [
 ];
 export const OBJ_NAMES = ['CHECKPOINT', 'DELIVERY STOP', 'PARKING BAY'];
 
-/* localStorage helper */
 export const LS = {
   get(k, d){ try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
   set(k, v){ try { localStorage.setItem(k, String(v)); } catch (e) {} }
