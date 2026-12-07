@@ -2,19 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>TypeDrive City</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>TypeDrive City — type to drive</title>
+<meta name="description" content="A browser driving game where you steer by typing. Six word levels, city traffic, red lights, neon billboards and a five-race championship." />
+<meta name="theme-color" content="#0b1020" />
+<meta property="og:title" content="TypeDrive City" />
+<meta property="og:description" content="Type to drive. Six word levels, city traffic, neon billboards and a five-race championship." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1020'/%3E%3Crect x='28' y='8' width='8' height='48' fill='%23ffffff' opacity='.25'/%3E%3Crect x='18' y='30' width='28' height='16' rx='4' fill='%23d62828'/%3E%3Crect x='22' y='24' width='20' height='10' rx='3' fill='%23e86a6a'/%3E%3Ccircle cx='23' cy='48' r='4' fill='%23111'/%3E%3Ccircle cx='41' cy='48' r='4' fill='%23111'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="css/game.css" />
 </head>
 <body>
 
 <div id="err"></div>
-<div id="loading">Loading 3D engine…</div>
-<div id="ver">TypeDrive City v0.9</div>
+<div id="loading"><div>TypeDrive City</div><div class="lbar"><i></i></div><div style="font-size:11px;opacity:.5">loading the city…</div></div>
+<div id="ver">TypeDrive City v1.0</div>
 <div id="vignette"></div>
 
 <div id="hud" class="hidden">
-
   <div id="topLeft">
     <div class="chip warmb" id="timeChip"><span>TIME <b id="tod">DAY</b></span><span id="clock">09:00</span></div>
     <div id="sidePanel">
@@ -40,31 +45,79 @@
     <div class="prompts" id="prompts"></div>
   </div>
 
+  <div id="tutBar"><div id="tutStep">STEP 1 OF 5</div><div id="tutText"></div></div>
   <div id="hint"></div>
   <div id="warn"></div>
   <div id="countdown"></div>
   <div id="toast"></div>
 
-  <div id="speedoWrap"><canvas id="speedo" width="170" height="170"></canvas></div>
-
+  <div id="speedoWrap"><canvas id="speedo" width="162" height="162"></canvas></div>
   <div id="mapWrap">
     <div class="chip" id="distChip">DISTANCE <b><span id="dist">0</span> m</b></div>
-    <canvas id="minimap" width="140" height="186"></canvas>
+    <canvas id="minimap" width="140" height="182"></canvas>
   </div>
 
+  <button id="pauseBtn">❚❚ PAUSE</button>
   <div id="fpsChip">FPS <span id="fps">0</span></div>
   <div id="flash"></div>
 </div>
 
+<!-- MENU -->
 <div id="menu" class="screen">
+  <div class="tag">V1.0 — FULL RELEASE</div>
   <h1>TYPEDRIVE CITY</h1>
-  <p><b>EASY</b> — free roaming. Single letters growing into short, medium, long, tricky and rare
-     words, then the words move onto roadside billboards.<br>
-     <b>NORMAL</b> — same ladder twice as fast, plus traffic, red lights and rolling objectives.<br>
-     <b>HARD</b> — 5-race series. Race 3 adds traffic, race 4 moves words to billboards, race 5 has both.</p>
-  <p style="opacity:.95">New in v0.9: smooth momentum driving, a cockpit HUD with speedometer and
-     rear-view word mirror, softer headlights, better cars and trees, and a big speed fix for long runs.</p>
+  <p>You do not hold a key to drive. You <b>type the word</b>. Accelerate, brake, left and right each
+     have a word on the rear-view mirror. Spell it and the car obeys.</p>
+  <div class="grid grid3">
+    <div class="gstat">BEST EASY <b id="bestEasy">0</b></div>
+    <div class="gstat">BEST NORMAL <b id="bestNormal">0</b></div>
+    <div class="gstat">BEST RACE <b id="bestRace">0</b></div>
+  </div>
+  <button class="btn" id="btnEasy">EASY — OPEN ROAMING</button>
+  <button class="btn alt" id="btnNormal">NORMAL — CITY RULES + MISSIONS</button>
+  <button class="btn green" id="btnHard">HARD — RACE SERIES</button>
+  <div class="btnRow">
+    <button class="btn alt small" id="btnHowto">HOW TO PLAY</button>
+    <button class="btn alt small" id="btnCareer">CAREER</button>
+    <button class="btn alt small" id="btnSettings">SETTINGS</button>
+  </div>
+  <p style="font-size:11px;opacity:.5">Esc or P pauses. On a phone, tap the cards in the mirror.</p>
+</div>
 
+<!-- HOW TO PLAY -->
+<div id="howto" class="screen hidden">
+  <h2>HOW TO PLAY</h2>
+  <p><b>1.</b> Four cards sit in the rear-view mirror at the top: ACCELERATE, BRAKE, LEFT, RIGHT.<br>
+     <b>2.</b> Type a card's word. Letters light up amber as you go. Finish the word and the car responds.<br>
+     <b>3.</b> A wrong letter breaks your combo and costs 5 points, so accuracy beats speed.<br>
+     <b>4.</b> Words climb six levels with distance: single letters, short, medium, long, tricky spelling, rare words.<br>
+     <b>5.</b> Later on the words leave the mirror and appear on neon billboards beside the road. Read ahead.</p>
+  <p><b>Scoring:</b> 10 × combo + 2 × word length per word. Combo caps at x15. Miss −5, crash −25,
+     running a red light −60, a clean stop at a red +50.</p>
+  <p><b>Keys:</b> letters type. Arrow keys give a small manual nudge. Esc or P pauses.</p>
+  <button class="btn green" id="btnReplayTut">PLAY THE TUTORIAL</button>
+  <button class="btn alt" id="btnHowBack">BACK</button>
+</div>
+
+<!-- CAREER -->
+<div id="career" class="screen hidden">
+  <h2>CAREER</h2>
+  <div class="grid grid3">
+    <div class="gstat">DISTANCE <b id="statDist">0</b></div>
+    <div class="gstat">WORDS TYPED <b id="statWords">0</b></div>
+    <div class="gstat">RUNS <b id="statRuns">0</b></div>
+    <div class="gstat">RACES WON <b id="statWins">0</b></div>
+    <div class="gstat">BEST WPM <b id="statWpm">0</b></div>
+    <div class="gstat">TIME DRIVEN <b id="statTime">0m</b></div>
+  </div>
+  <div class="optTitle">ACHIEVEMENTS</div>
+  <div class="achList" id="achList"></div>
+  <button class="btn alt" id="btnCarBack">BACK</button>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="screen hidden">
+  <h2>SETTINGS</h2>
   <div class="optTitle">TIME OF DAY</div>
   <div class="optRow" id="timeRow">
     <button data-t="cycle" class="on">AUTO CYCLE</button>
@@ -72,7 +125,6 @@
     <button data-t="dusk">ALWAYS DUSK</button>
     <button data-t="night">ALWAYS NIGHT</button>
   </div>
-
   <div class="optTitle">GRAPHICS</div>
   <div class="optRow" id="qualityRow">
     <button data-q="auto" class="on">AUTO</button>
@@ -80,19 +132,31 @@
     <button data-q="medium">MEDIUM</button>
     <button data-q="low">LOW</button>
   </div>
-
   <div class="optTitle">SOUND</div>
   <div class="optRow">
     <button id="soundToggle" class="on">SOUND: ON</button>
     <label>VOLUME <input type="range" id="volume" min="0" max="1" step="0.05" value="0.7" /></label>
   </div>
-
-  <button class="btn" id="btnEasy">EASY — OPEN ROAMING</button>
-  <button class="btn alt" id="btnNormal">NORMAL — CITY RULES + MISSIONS</button>
-  <button class="btn green" id="btnHard">HARD — RACE SERIES</button>
-  <p style="font-size:12px;opacity:.5">Esc returns here. On a phone you can tap the cards in the mirror.</p>
+  <div class="optTitle">DATA</div>
+  <div class="optRow">
+    <button id="btnResetTutorial">REPLAY TUTORIAL NEXT TIME</button>
+    <button id="btnResetAll">ERASE ALL PROGRESS</button>
+  </div>
+  <button class="btn alt" id="btnSetBack">BACK</button>
 </div>
 
+<!-- PAUSE -->
+<div id="pause" class="screen blur hidden">
+  <div class="tag">PAUSED</div>
+  <h2 id="pauseTitle">TAKE A BREATH</h2>
+  <p id="pauseStats" style="font-size:12.5px"></p>
+  <button class="btn green" id="btnResume">RESUME</button>
+  <button class="btn" id="btnRestart">RESTART THIS RUN</button>
+  <button class="btn alt" id="btnPauseSettings">SETTINGS</button>
+  <button class="btn red" id="btnQuit">QUIT TO MENU</button>
+</div>
+
+<!-- DRIVER / SERIES -->
 <div id="driverScreen" class="screen hidden">
   <h2>RACE SERIES</h2>
   <p>Enter your driver name. You race 3 AI opponents over 5 races. Win to unlock the next one.</p>
@@ -105,6 +169,7 @@
   <button class="btn alt" id="btnDriverBack">BACK</button>
 </div>
 
+<!-- RESULT -->
 <div id="result" class="screen hidden">
   <h2 id="resultTitle">Result</h2>
   <p id="resultText"></p>

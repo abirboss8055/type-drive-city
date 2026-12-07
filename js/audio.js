@@ -1,4 +1,4 @@
-/* TypeDrive City v0.9 — procedural Web Audio, quieter and smoother engine */
+/* TypeDrive City v1.0 — procedural Web Audio */
 import { LS } from './config.js';
 
 let ctx = null, master = null, sfxBus = null, engineBus = null;
@@ -26,7 +26,6 @@ export function unlock(){
   engineBus = ctx.createGain(); engineBus.gain.value = 0;
   noiseBuf = makeNoise();
 
-  /* warm engine: sine sub + triangle fundamental + a quiet saw for texture */
   engShelf = ctx.createBiquadFilter(); engShelf.type = 'highshelf';
   engShelf.frequency.value = 1100; engShelf.gain.value = -16;
   engFilter = ctx.createBiquadFilter(); engFilter.type = 'lowpass';
@@ -44,7 +43,6 @@ export function unlock(){
   engFilter.connect(engShelf); engShelf.connect(engineBus); engineBus.connect(master);
   oscSub.start(); oscMain.start(); oscSaw.start();
 
-  /* barely-there city bed */
   const ambSrc = ctx.createBufferSource(); ambSrc.buffer = noiseBuf; ambSrc.loop = true;
   const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 190;
   ambGain = ctx.createGain(); ambGain.gain.value = 0;
@@ -67,7 +65,6 @@ export function updateEngine(speed, maxSpeed, boosting, running){
   if (!ready) return;
   const t = ctx.currentTime;
   const r = Math.min(1, speed / Math.max(1, maxSpeed));
-  /* quieter overall: peak engine bus gain is now 0.26 instead of 0.5 */
   engineBus.gain.setTargetAtTime(running ? 0.11 + r * 0.15 : 0, t, 0.18);
   const base = 34 + r * 74 + (boosting ? 14 : 0);
   oscSub.frequency.setTargetAtTime(base * 0.5, t, 0.14);
@@ -116,5 +113,8 @@ export const sfx = {
   go(){ tone(860, 0.32, 'triangle', 0.22); },
   win(){ [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.23, 'triangle', 0.19, null, i * 0.095)); },
   lose(){ [392, 349, 311, 262].forEach((f, i) => tone(f, 0.28, 'triangle', 0.12, null, i * 0.15)); },
-  click(){ tone(1100, 0.045, 'sine', 0.08); }
+  click(){ tone(1100, 0.045, 'sine', 0.08); },
+  pause(){ tone(520, 0.1, 'sine', 0.12, 330); },
+  resume(){ tone(330, 0.1, 'sine', 0.12, 620); },
+  ach(){ [659, 880, 1109, 1319].forEach((f, i) => tone(f, 0.2, 'triangle', 0.18, null, i * 0.08)); }
 };

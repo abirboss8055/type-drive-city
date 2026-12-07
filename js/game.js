@@ -1,4 +1,4 @@
-/* TypeDrive City v0.9 — main game */
+/* TypeDrive City v1.0 — main game */
 import * as C from './config.js';
 import { unlock, updateEngine, sfx, setEnabled, setVolume, isEnabled, getVolume } from './audio.js';
 
@@ -22,6 +22,12 @@ const { LS, LANES, ROAD_HALF, SPACING, INT_HALF, BLOCK_LEN, SIDE_LIMIT, POOL,
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const mod = (n, m) => ((n % m) + m) % m;
 
+/* cached DOM writes — no per-frame churn */
+const txt = {};
+function setText(id, v){ v = String(v); if (txt[id] === v) return; txt[id] = v; $(id).textContent = v; }
+function setHTML(id, v){ const k = 'h:'+id; if (txt[k] === v) return; txt[k] = v; $(id).innerHTML = v; }
+function setW(id, v){ const k = 'w:'+id; if (txt[k] === v) return; txt[k] = v; $(id).style.width = v; }
+
 /* ===== quality ===== */
 const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || innerWidth < 760;
 let qualityMode = LS.get('tdcQuality', 'auto');
@@ -42,7 +48,8 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fc1e8);
 scene.fog = new THREE.Fog(0x9fc1e8, 90, 330);
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 900);
+const BASE_FOV = 62;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 900);
 
 const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x30343c, 1.2); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.6);
@@ -51,6 +58,7 @@ sun.shadow.camera.left = -42; sun.shadow.camera.right = 42;
 sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -28;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 210;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+const HAS_SHADOW_INTENSITY = ('intensity' in sun.shadow);
 scene.add(sun); scene.add(sun.target);
 
 function applyQuality(level){
@@ -97,29 +105,24 @@ const grassTex = canvasTex(128, 128, (x, w, h) => {
     x.fillRect(Math.random() * w, Math.random() * h, 2, 2);
   }
 }, [40, 90]);
-/* soft round blob shadow */
 const blobTex = canvasTex(128, 128, (x, w, h) => {
   const g = x.createRadialGradient(w/2, h/2, 2, w/2, h/2, w/2);
   g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.55, 'rgba(0,0,0,.34)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g; x.fillRect(0, 0, w, h);
 }, null, false);
-/* feathered headlight cone, replaces the old rectangle */
 const beamTex = (() => {
   const s = 256, cv = document.createElement('canvas'); cv.width = s; cv.height = s;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(s, s);
   for (let y = 0; y < s; y++) {
-    const along = y / (s - 1);
-    const spread = 0.045 + along * 0.44;
+    const along = y / (s - 1), spread = 0.045 + along * 0.44;
     for (let xp = 0; xp < s; xp++) {
-      const u = xp / (s - 1) - 0.5;
-      const d = Math.abs(u) / spread;
+      const u = xp / (s - 1) - 0.5, d = Math.abs(u) / spread;
       let a = Math.max(0, 1 - d * d);
       a *= Math.max(0, 1 - Math.pow(along, 1.5));
       a *= Math.min(1, along * 7);
       const i = (y * s + xp) * 4;
-      img.data[i] = 255; img.data[i+1] = 243; img.data[i+2] = 206;
-      img.data[i+3] = Math.round(a * 255);
+      img.data[i] = 255; img.data[i+1] = 243; img.data[i+2] = 206; img.data[i+3] = Math.round(a * 255);
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -138,10 +141,8 @@ function facadeTex(baseHex){
     x.fillStyle = 'rgba(0,0,0,.08)';
     for (let i = 0; i < 360; i++) x.fillRect(Math.random()*w, Math.random()*h, 2.5, 1);
     for (let r = 0; r < 8; r++) for (let col = 0; col < 4; col++) {
-      x.fillStyle = 'rgba(18,28,45,.86)';
-      x.fillRect(10 + col*28, 12 + r*30, 16, 18);
-      x.fillStyle = 'rgba(255,255,255,.16)';
-      x.fillRect(10 + col*28, 12 + r*30, 16, 3);
+      x.fillStyle = 'rgba(18,28,45,.86)'; x.fillRect(10 + col*28, 12 + r*30, 16, 18);
+      x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(10 + col*28, 12 + r*30, 16, 3);
     }
   }, [1, 1]);
 }
@@ -178,12 +179,7 @@ const M = {
   beam: new THREE.MeshBasicMaterial({ map:beamTex, color:0xfff1c8, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false })
 };
 const lampMats = [];
-function makeLampMat(hex){
-  const m = new THREE.MeshBasicMaterial({ color:hex });
-  m.userData.base = hex;
-  lampMats.push(m);
-  return m;
-}
+function makeLampMat(hex){ const m = new THREE.MeshBasicMaterial({ color:hex }); m.userData.base = hex; lampMats.push(m); return m; }
 M.lampOn = makeLampMat(0xffe9a8);
 M.head = makeLampMat(0xfff4d0);
 const facadeCache = C.BUILD_COLORS.map(h => new THREE.MeshStandardMaterial({ map:facadeTex(h), roughness:0.86 }));
@@ -193,6 +189,10 @@ const G = {
   carBody: new THREE.BoxGeometry(2.1, 0.62, 4.25),
   carCabin: new THREE.BoxGeometry(1.62, 0.55, 1.85),
   carHood: new THREE.BoxGeometry(1.82, 0.16, 1.25),
+  carTrunk: new THREE.BoxGeometry(1.82, 0.16, 1.05),
+  carGlass: new THREE.BoxGeometry(1.66, 0.38, 1.92),
+  grill: new THREE.BoxGeometry(1.65, 0.22, 0.08),
+  bumper: new THREE.BoxGeometry(2.18, 0.2, 0.16),
   wheel: new THREE.CylinderGeometry(0.45, 0.45, 0.34, 16),
   cap: new THREE.CylinderGeometry(0.24, 0.24, 0.36, 12),
   lightBox: new THREE.BoxGeometry(0.42, 0.2, 0.08),
@@ -201,7 +201,10 @@ const G = {
   treeCrownA: new THREE.SphereGeometry(1.25, 12, 9),
   treeCrownB: new THREE.SphereGeometry(0.9, 10, 8),
   pole: new THREE.CylinderGeometry(0.16, 0.16, 7, 8),
-  lampHalo: new THREE.PlaneGeometry(3.7, 3.7)
+  lampHalo: new THREE.PlaneGeometry(3.7, 3.7),
+  glowQuad: new THREE.PlaneGeometry(1.15, 1.15),
+  beamQuad: new THREE.PlaneGeometry(12, 34),
+  bin: new THREE.CylinderGeometry(0.4, 0.35, 1.1, 8)
 };
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 1600), M.grass);
@@ -224,13 +227,11 @@ let stars;
   stars = new THREE.Points(g, starMat); stars.frustumCulled = false; scene.add(stars);
 }
 
-/* ===== car and tree models ===== */
-function makeBlobShadow(scaleX = 1, scaleZ = 1, opacity = 0.35){
+/* ===== models ===== */
+function makeBlobShadow(sx = 1, sz = 1, opacity = 0.35){
   const m = M.blob.clone(); m.opacity = opacity;
   const p = new THREE.Mesh(G.blob, m);
-  p.rotation.x = -Math.PI/2;
-  p.scale.set(scaleX, scaleZ, 1);
-  p.position.y = 0.025;
+  p.rotation.x = -Math.PI/2; p.scale.set(sx, sz, 1); p.position.y = 0.025;
   return p;
 }
 function buildTree(){
@@ -249,12 +250,12 @@ function buildCar(color, isPlayer = false){
   const paint = new THREE.MeshStandardMaterial({ color, roughness:0.28, metalness:0.48 });
   const body = new THREE.Mesh(G.carBody, paint); body.position.y = 0.72; body.castShadow = true; g.add(body);
   const hood = new THREE.Mesh(G.carHood, paint); hood.position.set(0, 1.07, 1.24); hood.castShadow = true; g.add(hood);
-  const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.16, 1.05), paint); trunk.position.set(0, 1.05, -1.42); trunk.castShadow = true; g.add(trunk);
+  const trunk = new THREE.Mesh(G.carTrunk, paint); trunk.position.set(0, 1.05, -1.42); trunk.castShadow = true; g.add(trunk);
   const cabin = new THREE.Mesh(G.carCabin, paint); cabin.position.set(0, 1.38, -0.28); cabin.castShadow = true; g.add(cabin);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.38, 1.92), M.glass); glass.position.set(0, 1.43, -0.28); g.add(glass);
-  const grill = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.22, 0.08), M.dark); grill.position.set(0, 0.77, 2.18); g.add(grill);
-  const bumperF = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.2, 0.16), M.chrome); bumperF.position.set(0, 0.48, 2.24); g.add(bumperF);
-  const bumperR = bumperF.clone(); bumperR.position.z = -2.24; g.add(bumperR);
+  const glass = new THREE.Mesh(G.carGlass, M.glass); glass.position.set(0, 1.43, -0.28); g.add(glass);
+  const grill = new THREE.Mesh(G.grill, M.dark); grill.position.set(0, 0.77, 2.18); g.add(grill);
+  const bF = new THREE.Mesh(G.bumper, M.chrome); bF.position.set(0, 0.48, 2.24); g.add(bF);
+  const bR = new THREE.Mesh(G.bumper, M.chrome); bR.position.set(0, 0.48, -2.24); g.add(bR);
 
   const wheels = [];
   for (const [x, z] of [[-1.04,1.38],[1.04,1.38],[-1.04,-1.36],[1.04,-1.36]]) {
@@ -263,29 +264,27 @@ function buildCar(color, isPlayer = false){
     const cap = new THREE.Mesh(G.cap, M.chrome); cap.rotation.z = Math.PI/2; w.add(cap);
     wheels.push(w);
   }
-
   const tailMat = new THREE.MeshBasicMaterial({ color:0x7a1a1a });
-  const headBulbs = [];
   for (const x of [-0.62, 0.62]) {
-    const l = new THREE.Mesh(G.lightBox, M.head); l.position.set(x, 0.84, 2.19); g.add(l); headBulbs.push(l);
+    const l = new THREE.Mesh(G.lightBox, M.head); l.position.set(x, 0.84, 2.19); g.add(l);
     const r = new THREE.Mesh(G.lightBox, tailMat); r.position.set(x, 0.84, -2.19); g.add(r);
   }
   const blob = makeBlobShadow(0.9, 1.0, 0.32); g.add(blob);
-  g.userData.wheels = wheels; g.userData.tail = tailMat; g.userData.blob = blob; g.userData.headBulbs = headBulbs;
+  g.userData.wheels = wheels; g.userData.tail = tailMat; g.userData.blob = blob;
 
   if (isPlayer) {
     const lights = [];
-    for (const x of [-0.62, 0.62]) {
+    for (const x of[-0.62, 0.62]) {
       const s = new THREE.SpotLight(0xfff1c8, 0, 70, 0.53, 0.82, 1.25);
       s.castShadow = false;
       s.position.set(x, 0.9, 2.08);
       s.target.position.set(x*1.65, -0.2, 31);
       g.add(s); g.add(s.target); lights.push(s);
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15),
+      const glow = new THREE.Mesh(G.glowQuad,
         new THREE.MeshBasicMaterial({ color:0xfff1c8, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, fog:false }));
       glow.position.set(x, 0.86, 2.24); g.add(glow); lights.push(glow);
     }
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(12, 34), M.beam.clone());
+    const beam = new THREE.Mesh(G.beamQuad, M.beam.clone());
     beam.rotation.x = -Math.PI/2; beam.position.set(0, 0.045, 18);
     g.add(beam);
     g.userData.headlights = lights; g.userData.beam = beam;
@@ -396,7 +395,7 @@ function buildBlock(){
     }
 
     for (let i = 0; i < 2; i++) {
-      const bin = new THREE.Mesh(new THREE.CylinderGeometry(.4, .35, 1.1, 8), M.pole);
+      const bin = new THREE.Mesh(G.bin, M.pole);
       bin.position.set(s*(ROAD_HALF+2.6), .9, -BLOCK_LEN/2+30+i*60);
       bin.castShadow = true; g.add(bin);
     }
@@ -501,7 +500,7 @@ const parkBay = new THREE.Group();
   objGroup.add(parkBay);
 }
 
-/* ===== billboard system: shared textures, no 5000m FPS cliff ===== */
+/* ===== billboard system: repaint only changed board ===== */
 const signTextures = {}, signCanvas = {}, signCache = {};
 for (const a of ACTIONS) {
   const cv = document.createElement('canvas'); cv.width = C.SIGN_W; cv.height = C.SIGN_H;
@@ -510,8 +509,8 @@ for (const a of ACTIONS) {
 }
 function paintActionSign(a){
   const word = (prompts[a] || '').toUpperCase();
-  const buf = buffer.toUpperCase();
-  const key = word + '|' + buf;
+  const typed = (buffer && prompts[a] && prompts[a].startsWith(buffer)) ? buffer.toUpperCase() : '';
+  const key = word + '|' + typed;
   if (signCache[a] === key) return;
   signCache[a] = key;
   const cv = signCanvas[a], ctx = cv.getContext('2d'), col = C.SIGN_COLORS[a];
@@ -523,7 +522,6 @@ function paintActionSign(a){
   ctx.fillText(LABEL[a], cv.width/2, 72);
   const size = word.length > 12 ? 78 : word.length > 8 ? 96 : 118;
   ctx.font = `bold ${size}px "Segoe UI",sans-serif`;
-  const typed = (buf && word.startsWith(buf)) ? buf : '';
   const rest = word.slice(typed.length);
   const fullW = ctx.measureText(word).width, startX = cv.width/2 - fullW/2;
   ctx.textAlign = 'left'; ctx.shadowBlur = 20;
@@ -560,12 +558,14 @@ function setSignAction(s, action){
   s.userData.neon.material.color.setHex(C.SIGN_COLORS[action].hex);
   s.userData.tube.material.color.setHex(C.SIGN_COLORS[action].hex);
 }
+function repaintAllSigns(){ for (const a of ACTIONS) { signCache[a] = ''; paintActionSign(a); } }
 
 /* ===== day-night ===== */
-let timeMode = 'cycle', dayT = .18, nightAmt = 0, todName = 'DAY', sunHeight = 78;
+let timeMode = LS.get('tdcTime', 'cycle'), dayT = .18, nightAmt = 0, todName = 'DAY', sunHeight = 78;
 const cA = new THREE.Color(), cB = new THREE.Color(), cOut = new THREE.Color();
 function lerpHex(a, b, k){ cA.setHex(a); cB.setHex(b); cOut.copy(cA).lerp(cB, k); return cOut; }
 function advanceTime(dt){
+  if (paused) return;
   if (timeMode === 'cycle') dayT = (dayT + dt/C.DAY_CYCLE) % 1;
   else if (timeMode === 'day') dayT = .30;
   else if (timeMode === 'dusk') dayT = .645;
@@ -589,9 +589,9 @@ function advanceTime(dt){
   nightAmt = THREE.MathUtils.lerp(a.night, b.night, e);
   sunHeight = THREE.MathUtils.lerp(a.sunY, b.sunY, e);
   todName = nightAmt > .8 ? 'NIGHT' : nightAmt > .25 ? (dayT < .4 ? 'DAWN' : 'DUSK') : 'DAY';
-  $('tod').textContent = todName;
+  setText('tod', todName);
   const hour = Math.floor(dayT * 24), min = Math.floor((dayT*24-hour)*60);
-  $('clock').textContent = String(hour).padStart(2, '0') + ':' + String(min).padStart(2, '0');
+  setText('clock', String(hour).padStart(2, '0') + ':' + String(min).padStart(2, '0'));
 }
 
 /* ===== typing ===== */
@@ -613,12 +613,10 @@ function pickSet(){
   while (chosen.length < 4) chosen.push(pool[chosen.length % pool.length]);
   ACTIONS.forEach((a, i) => prompts[a] = chosen[i]);
 }
-function repaintAllSigns(){ for (const a of ACTIONS) { signCache[a] = ''; paintActionSign(a); } }
 function newPrompts(){ pickSet(); buffer = ''; drawPrompts(); repaintAllSigns(); }
 
 const promptsEl = $('prompts');
 function drawPrompts(){
-  const dim = rules.signs ? 'dim' : '';
   $('mirror').classList.toggle('dim', !!rules.signs);
   promptsEl.innerHTML = ACTIONS.map(a => {
     const w = prompts[a];
@@ -626,13 +624,13 @@ function drawPrompts(){
     const html = `<u>${w.slice(0, typed).toUpperCase()}</u>${w.slice(typed).toUpperCase()}`;
     return `<div class="card" data-a="${a}" id="card-${a}"><div class="label">${LABEL[a]}</div><div class="word">${html}</div></div>`;
   }).join('');
-  $('hint').textContent = rules.signs ? 'Read the words from the neon billboards. The mirror still shows your controls.'
+  setText('hint', rules.signs ? 'Read the words from the neon billboards. The mirror still shows your controls.'
     : TIERS[tier].kind === 'letter' ? `Level: ${TIERS[tier].name} — type ${prompts.accel.toUpperCase()} to speed up`
-    : `Level: ${TIERS[tier].name} — type "${prompts.accel}" to speed up`;
+    : `Level: ${TIERS[tier].name} — type "${prompts.accel}" to speed up`);
 }
 promptsEl.addEventListener('click', e => {
   const c = e.target.closest('.card');
-  if (c && running) { unlock(); fire(c.dataset.a); }
+  if (c && running && !paused) { unlock(); fire(c.dataset.a); }
 });
 function pulse(a){
   const el = $('card-'+a);
@@ -640,12 +638,49 @@ function pulse(a){
   setTimeout(() => el.classList.remove('hit'), 150);
 }
 
+/* ===== career and achievements ===== */
+const statKeys = {
+  dist:'tdcTotalDist', words:'tdcTotalWords', runs:'tdcRuns',
+  races:'tdcRaceWinsTotal', bestWpm:'tdcBestWpm', time:'tdcTotalTime'
+};
+function achSet(){
+  return new Set((LS.get('tdcAch', '') || '').split(',').filter(Boolean));
+}
+function saveAch(s){ LS.set('tdcAch', [...s].join(',')); }
+function unlockAch(id){
+  const s = achSet();
+  if (s.has(id)) return;
+  s.add(id); saveAch(s);
+  const a = C.ACHIEVEMENTS.find(x => x.id === id);
+  if (a) { toast('ACHIEVEMENT: '+a.name, '#fbbf24'); sfx.ach(); }
+}
+function addStat(k, n){ LS.set(k, Math.round(LS.num(k, 0) + n)); }
+function paintMenuStats(){
+  setText('bestEasy', LS.num('tdcBestEasy', 0));
+  setText('bestNormal', LS.num('tdcBestNormal', 0));
+  setText('bestRace', LS.num('tdcBestRace', 0));
+}
+function paintCareer(){
+  const dist = LS.num(statKeys.dist, 0), time = LS.num(statKeys.time, 0);
+  setText('statDist', Math.round(dist).toLocaleString()+' m');
+  setText('statWords', LS.num(statKeys.words, 0).toLocaleString());
+  setText('statRuns', LS.num(statKeys.runs, 0));
+  setText('statWins', LS.num(statKeys.races, 0));
+  setText('statWpm', LS.num(statKeys.bestWpm, 0));
+  setText('statTime', Math.round(time/60)+'m');
+  const got = achSet();
+  setHTML('achList', C.ACHIEVEMENTS.map(a => {
+    const ok = got.has(a.id);
+    return `<div class="ach ${ok ? 'got' : 'locked'}"><div class="mark">${ok ? '✓' : '•'}</div><div><div class="nm">${a.name}</div><div class="ds">${a.desc}</div></div></div>`;
+  }).join(''));
+}
+
 /* ===== state ===== */
 let speed = 0, targetSpeed = DRIVE.CRUISE_FLOOR, lateral = 0, targetLateral = 0, carZ = 0, heading = 0;
 let throttleWord = 0, braking = 0, boost = 0;
-let score = 0, combo = 1, correct = 0, wrong = 0, chars = 0;
-let violations = 0, elapsed = 0, running = false, judged = {};
-let runMode = 'easy', raceIndex = 0, finished = false;
+let score = 0, combo = 1, correct = 0, wrong = 0, chars = 0, wordsDone = 0;
+let violations = 0, elapsed = 0, running = false, paused = false, judged = {};
+let runMode = 'easy', raceIndex = 0, finished = false, tutorial = false, tutorialStep = 0;
 let objType = 0, objZ = 0, objHold = 0, maxSpeed = C.MAX_SPEED_NORMAL;
 let countdown = 0, lastWarnBeep = 0, headlightAmt = 0, driverName = 'Driver';
 let rules = { lights:false, obj:false, race:false, traffic:false, signs:false };
@@ -657,7 +692,9 @@ function toast(m, c){
 }
 function refreshRules(){
   const prevSigns = rules.signs;
-  if (runMode === 'easy') {
+  if (tutorial) {
+    rules.lights = false; rules.obj = false; rules.race = false; rules.traffic = false; rules.signs = false;
+  } else if (runMode === 'easy') {
     rules.lights = false; rules.obj = false; rules.race = false; rules.traffic = false;
     rules.signs = carZ > C.EASY_SIGNS_AT;
   } else if (runMode === 'normal') {
@@ -670,13 +707,14 @@ function refreshRules(){
   }
   if (prevSigns !== rules.signs) {
     drawPrompts(); repaintAllSigns();
-    if (rules.signs) { toast('WORDS ON NEON BILLBOARDS', '#fbbf24'); sfx.levelUp(); }
+    if (rules.signs) { toast('WORDS ON NEON BILLBOARDS', '#fbbf24'); sfx.levelUp(); unlockAch('neon'); }
   }
 }
 function fire(a){
-  pulse(a); correct++; chars += prompts[a].length;
+  pulse(a); correct++; chars += prompts[a].length; wordsDone++;
   score += 10*combo + prompts[a].length*2;
   combo = Math.min(combo+1, 15);
+  if (combo >= 15) unlockAch('combo');
   if (rules.race) {
     const was = boost;
     boost = Math.min(boost + .45 + prompts[a].length*.05, 3.2);
@@ -694,6 +732,7 @@ function fire(a){
   if (a === 'left') targetLateral = clamp(targetLateral - DRIVE.LANE_STEP, -SIDE_LIMIT, SIDE_LIMIT);
   if (a === 'right') targetLateral = clamp(targetLateral + DRIVE.LANE_STEP, -SIDE_LIMIT, SIDE_LIMIT);
   sfx.word();
+  tutorialAdvance(a);
   newPrompts();
 }
 function miss(){
@@ -702,9 +741,13 @@ function miss(){
 }
 
 addEventListener('keydown', e => {
-  if (!running) return;
   unlock();
-  if (e.key === 'Escape') { toMenu(); return; }
+  if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+    if (running) togglePause();
+    else if (!$('settings').classList.contains('hidden')) closeSettings();
+    return;
+  }
+  if (!running || paused) return;
   if (e.key === 'ArrowUp') { targetSpeed = Math.min(maxSpeed, targetSpeed + 1.2); return; }
   if (e.key === 'ArrowDown') { braking = .35; targetSpeed = Math.max(0, targetSpeed - 2); return; }
   if (e.key === 'ArrowLeft') { targetLateral = clamp(targetLateral - DRIVE.NUDGE, -SIDE_LIMIT, SIDE_LIMIT); return; }
@@ -720,7 +763,7 @@ addEventListener('keydown', e => {
     const match = ACTIONS.find(a => prompts[a].startsWith(next));
     if (!match) { miss(); return; }
     buffer = next; drawPrompts();
-    for (const a of ACTIONS) paintActionSign(a);
+    if (rules.signs) paintActionSign(match);
     sfx.key();
     if (prompts[match] === buffer) fire(match);
   }
@@ -732,10 +775,44 @@ function crash(){
   flash.style.opacity = .55; setTimeout(() => flash.style.opacity = 0, 160);
 }
 function updateTier(){
-  if (rules.race) return;
+  if (rules.race || tutorial) return;
   const step = runMode === 'easy' ? C.EASY_STEP : C.NORMAL_STEP;
   const want = Math.min(TIERS.length-1, Math.floor(carZ/step));
   if (want !== tier) { tier = want; newPrompts(); toast('LEVEL UP: '+TIERS[tier].name, '#fbbf24'); sfx.levelUp(); }
+}
+
+/* ===== tutorial ===== */
+const TUT = [
+  { title:'STEP 1 OF 5', text:'Type the ACCELERATE card in the mirror. That is your gas pedal.', need:'accel' },
+  { title:'STEP 2 OF 5', text:'Nice. Now type LEFT or RIGHT. The car glides into the next lane.', need:'turn' },
+  { title:'STEP 3 OF 5', text:'Type BRAKE once. Braking cuts your target speed smoothly.', need:'brake' },
+  { title:'STEP 4 OF 5', text:'Watch the HUD: speedometer bottom-left, map bottom-right, distance above the map, time top-left.', need:'dist' },
+  { title:'STEP 5 OF 5', text:'Good. Keep driving to build combo. The tutorial will end at 450 m.', need:'finish' }
+];
+function showTutorial(){
+  if (!tutorial) { $('tutBar').style.display = 'none'; return; }
+  $('tutBar').style.display = 'block';
+  setText('tutStep', TUT[tutorialStep].title);
+  setText('tutText', TUT[tutorialStep].text);
+}
+function tutorialAdvance(action){
+  if (!tutorial) return;
+  const need = TUT[tutorialStep].need;
+  if (need === action || (need === 'turn' && (action === 'left' || action === 'right'))) {
+    tutorialStep = Math.min(TUT.length-1, tutorialStep+1);
+    showTutorial();
+    sfx.mission();
+  }
+}
+function updateTutorial(){
+  if (!tutorial) return;
+  if (tutorialStep === 3 && carZ > 170) { tutorialStep = 4; showTutorial(); sfx.mission(); }
+  if (carZ > 450) {
+    LS.set('tdcTutorialDone', '1');
+    tutorial = false; $('tutBar').style.display = 'none';
+    toast('TUTORIAL COMPLETE — FREE DRIVE STARTED', '#4ade80');
+    sfx.levelUp();
+  }
 }
 
 /* ===== objectives ===== */
@@ -747,22 +824,22 @@ function spawnObjective(){
 }
 function updateObjective(dt){
   const gap = objZ-carZ, p = $('panelText');
-  $('panelTitle').textContent = C.OBJ_NAMES[objType];
+  setText('panelTitle', C.OBJ_NAMES[objType]);
   if (objType === 0) {
-    p.textContent = `Drive through the blue gate in ${Math.max(0, Math.round(gap))} m.`;
+    setText('panelText', `Drive through the blue gate in ${Math.max(0, Math.round(gap))} m.`);
     if (gap < 2) { score += 120; combo = Math.min(combo+2, 15); toast('CHECKPOINT +120', '#38bdf8'); sfx.mission(); spawnObjective(); }
   } else if (objType === 1) {
-    p.textContent = gap > 0 ? `Stop inside the yellow zone in ${Math.round(gap)} m.` : 'Stop inside the yellow zone now.';
+    setText('panelText', gap > 0 ? `Stop inside the yellow zone in ${Math.round(gap)} m.` : 'Stop inside the yellow zone now.');
     if (Math.abs(gap) < 10 && speed < 2.5) { score += 250; combo = Math.min(combo+3, 15); toast('DELIVERY DONE +250', '#facc15'); sfx.mission(); spawnObjective(); }
     else if (gap < -35) { combo = 1; toast('DELIVERY MISSED', '#ff6b6b'); sfx.wrong(); spawnObjective(); }
   } else {
-    p.textContent = gap > 0 ? `Move left into the green bay in ${Math.round(gap)} m, then stop.` : 'Hold inside the green bay for 1.2s.';
+    setText('panelText', gap > 0 ? `Move left into the green bay in ${Math.round(gap)} m, then stop.` : 'Hold inside the green bay for 1.2s.');
     const inside = Math.abs(gap) < 12 && Math.abs(lateral+5.7) < 2.6 && speed < 1.5;
     if (inside) objHold += dt; else objHold = Math.max(0, objHold-dt*.7);
     if (objHold >= 1.2) { score += 350; combo = Math.min(combo+3, 15); toast('PARKED +350', '#4ade80'); sfx.mission(); spawnObjective(); }
     else if (gap < -32) { combo = 1; toast('PARKING MISSED', '#ff6b6b'); sfx.wrong(); spawnObjective(); }
   }
-  $('panelFill').style.width = objType === 2 ? Math.min(100, objHold/1.2*100)+'%' : Math.max(0, Math.min(100, (1-gap/350)*100))+'%';
+  setW('panelFill', objType === 2 ? Math.min(100, objHold/1.2*100)+'%' : Math.max(0, Math.min(100, (1-gap/350)*100))+'%');
 }
 
 /* ===== race ===== */
@@ -788,7 +865,7 @@ function ord(n){ return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : '4
 /* ===== result ===== */
 function finish(title, text, won){
   if (!running) return;
-  running = false; finished = true;
+  running = false; paused = false; finished = true;
   objGroup.visible = false; finishGate.visible = false;
   signs.forEach(s => s.visible = false);
   const total = correct+wrong;
@@ -797,23 +874,42 @@ function finish(title, text, won){
   const key = runMode === 'easy' ? 'tdcBestEasy' : runMode === 'normal' ? 'tdcBestNormal' : 'tdcBestRace';
   let best = Number(LS.get(key, 0));
   if (score > best) { best = score; LS.set(key, best); }
-  if (won && runMode === 'hard') {
-    const wins = Number(LS.get('tdcWins', 0));
-    if (raceIndex+1 > wins) LS.set('tdcWins', raceIndex+1);
+  if (runMode === 'hard') {
+    if (won) {
+      const wins = Number(LS.get('tdcWins', 0));
+      if (raceIndex+1 > wins) LS.set('tdcWins', raceIndex+1);
+      addStat(statKeys.races, 1);
+      unlockAch('win1');
+      if (raceIndex === 4) unlockAch('champ');
+    }
+    if (won) sfx.win(); else sfx.lose();
   }
-  if (runMode === 'hard') { if (won) sfx.win(); else sfx.lose(); }
-  $('resultTitle').textContent = title; $('resultText').textContent = text;
-  $('rScore').textContent = score; $('rBest').textContent = best;
-  $('rAcc').textContent = acc+'%'; $('rWpm').textContent = wpm;
-  $('rTime').textContent = Math.round(elapsed)+'s'; $('rTier').textContent = TIERS[tier].name;
+
+  LS.set(statKeys.bestWpm, Math.max(LS.num(statKeys.bestWpm, 0), wpm));
+  addStat(statKeys.dist, Math.max(0, carZ));
+  addStat(statKeys.words, wordsDone);
+  addStat(statKeys.runs, 1);
+  addStat(statKeys.time, elapsed);
+  unlockAch('first');
+  if (carZ >= 1000) unlockAch('d1000');
+  if (carZ >= 5000) unlockAch('d5000');
+  if (wpm >= 40) unlockAch('wpm40');
+  if (acc >= 95 && wordsDone >= 20) unlockAch('acc95');
+  if (runMode === 'normal' && carZ >= 1000 && violations === 0) unlockAch('clean');
+
+  setText('resultTitle', title); setText('resultText', text);
+  setText('rScore', score); setText('rBest', best);
+  setText('rAcc', acc+'%'); setText('rWpm', wpm);
+  setText('rTime', Math.round(elapsed)+'s'); setText('rTier', TIERS[tier].name);
   $('btnNextRace').classList.toggle('hidden', !(won && runMode === 'hard' && raceIndex < 4));
   $('result').classList.remove('hidden');
+  paintMenuStats();
 }
 
 /* ===== HUD drawing ===== */
 const mcv = $('minimap'), mctx = mcv.getContext && mcv.getContext('2d');
 const scv = $('speedo'), sctx = scv.getContext && scv.getContext('2d');
-const MW = 140, MH = 186, AHEAD = 260, BEHIND = 50;
+const MW = 140, MH = 182, AHEAD = 260, BEHIND = 50;
 function drawMap(){
   if (!mctx) return;
   mctx.clearRect(0, 0, MW, MH);
@@ -893,6 +989,7 @@ function drawSpeedo(){
 }
 function updatePanelMods(){
   const chips = [];
+  if (tutorial) chips.push('TUTORIAL');
   if (rules.traffic) chips.push('TRAFFIC');
   if (rules.lights) chips.push('RED LIGHTS');
   if (rules.obj) chips.push('OBJECTIVES');
@@ -900,7 +997,7 @@ function updatePanelMods(){
   if (rules.race) chips.push('RACING');
   chips.push(todName);
   if (headlightAmt > .5) chips.push('<on>HEADLIGHTS ON');
-  $('panelMods').innerHTML = chips.map(c => c.startsWith('<on>') ? `<span class="on">${c.slice(4)}</span>` : `<span>${c}</span>`).join('');
+  setHTML('panelMods', chips.map(c => c.startsWith('<on>') ? `<span class="on">${c.slice(4)}</span>` : `<span>${c}</span>`).join(''));
 }
 
 /* ===== night visuals and headlights ===== */
@@ -916,14 +1013,17 @@ function applyNightVisuals(now, dt){
     s.userData.neon.material.opacity = (.08+nightAmt*.46)*fl;
   }
 
-  /* fade the sun's cast shadow away at night to remove the black box artifact */
-  sun.castShadow = Q.shadows && nightAmt < .58;
+  /* v1.0: fade shadows instead of toggling castShadow to avoid dusk shader stutter */
+  const shadowFade = clamp(1 - (nightAmt - .36) / .36, 0, 1);
+  if (HAS_SHADOW_INTENSITY) sun.shadow.intensity = shadowFade;
+  else sun.intensity *= (.55 + shadowFade*.45);
+  sun.castShadow = Q.shadows;
 
   const want = nightAmt > C.HEADLIGHT_ON_AT ? 1 : 0;
   const prev = headlightAmt;
   headlightAmt += (want-headlightAmt)*Math.min(1, dt*1.45);
-  if (prev < .5 && headlightAmt >= .5 && running) { toast('HEADLIGHTS ON', '#fde68a'); sfx.click(); }
-  if (prev >= .5 && headlightAmt < .5 && running) { toast('HEADLIGHTS OFF', '#fde68a'); sfx.click(); }
+  if (prev < .5 && headlightAmt >= .5 && running && !paused) { toast('HEADLIGHTS ON', '#fde68a'); sfx.click(); }
+  if (prev >= .5 && headlightAmt < .5 && running && !paused) { toast('HEADLIGHTS OFF', '#fde68a'); sfx.click(); }
 
   const hl = car.userData.headlights || [];
   for (const h of hl) {
@@ -935,6 +1035,37 @@ function applyNightVisuals(now, dt){
   car.userData.tail.color.setHex(braking > 0 ? 0xff1a1a : (headlightAmt > .5 ? 0xcc2a2a : 0x7a1a1a));
 }
 
+/* ===== pause/settings screens ===== */
+let settingsReturn = 'menu';
+function pauseGame(){
+  if (!running || paused) return;
+  paused = true; sfx.pause();
+  setText('pauseStats', `${Math.round(carZ)} m · ${score} score · ${Math.round(speed*3.6)} km/h · ${Math.round(elapsed)}s`);
+  $('pause').classList.remove('hidden');
+}
+function resumeGame(){
+  if (!paused) return;
+  paused = false; sfx.resume();
+  $('pause').classList.add('hidden');
+  clock.getDelta();
+}
+function togglePause(){ paused ? resumeGame() : pauseGame(); }
+function openSettings(from){
+  settingsReturn = from || 'menu';
+  $('menu').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  $('howto').classList.add('hidden');
+  $('career').classList.add('hidden');
+  $('driverScreen').classList.add('hidden');
+  $('result').classList.add('hidden');
+  $('settings').classList.remove('hidden');
+}
+function closeSettings(){
+  $('settings').classList.add('hidden');
+  if (settingsReturn === 'pause' && running) $('pause').classList.remove('hidden');
+  else $('menu').classList.remove('hidden');
+}
+
 /* ===== loop ===== */
 const clock = new THREE.Clock();
 let fpsT = 0, fpsN = 0, now = 0;
@@ -942,13 +1073,14 @@ const warnEl = $('warn'), cdEl = $('countdown');
 
 function tick(){
   requestAnimationFrame(tick);
-  const dt = Math.min(clock.getDelta(), .05);
-  now += dt; fpsT += dt; fpsN++;
-  if (fpsT >= .5) { $('fps').textContent = Math.round(fpsN/fpsT); fpsT = 0; fpsN = 0; }
+  const rawDt = Math.min(clock.getDelta(), .05);
+  const dt = paused ? 0 : rawDt;
+  now += rawDt; fpsT += rawDt; fpsN++;
+  if (fpsT >= .5) { setText('fps', Math.round(fpsN/fpsT)); fpsT = 0; fpsN = 0; }
 
   advanceTime(dt);
 
-  if (running) {
+  if (running && !paused) {
     elapsed += dt;
     refreshRules();
 
@@ -986,7 +1118,6 @@ function tick(){
     }
 
     if (rules.signs) {
-      for (const a of ACTIONS) paintActionSign(a);
       const baseSlot = Math.floor((carZ-30)/C.SIGN_SPACING);
       for (let i = 0; i < C.SIGNS_POOL; i++) {
         const s = signs[i], slot = baseSlot+i, side = slot%2 === 0 ? 1 : -1, action = ACTIONS[Math.abs(slot)%4];
@@ -1006,11 +1137,11 @@ function tick(){
       gap = ni*SPACING-INT_HALF-.5-carZ;
       mustStop = (st !== 'green') && gap > -3 && gap < 70;
       if (mustStop) {
-        warnEl.textContent = st === 'red' ? `RED LIGHT IN ${Math.max(0, Math.round(gap))} m - TYPE ${prompts.brake.toUpperCase()}` : `AMBER IN ${Math.max(0, Math.round(gap))} m - SLOW DOWN`;
+        setText('warn', st === 'red' ? `RED LIGHT IN ${Math.max(0, Math.round(gap))} m - TYPE ${prompts.brake.toUpperCase()}` : `AMBER IN ${Math.max(0, Math.round(gap))} m - SLOW DOWN`);
         const bc = $('card-brake'); if (bc) bc.classList.add('urge');
         if (st === 'red' && speed > 6 && now-lastWarnBeep > 1.1) { lastWarnBeep = now; sfx.warn(); }
       } else {
-        warnEl.textContent = '';
+        setText('warn', '');
         const bc = $('card-brake'); if (bc) bc.classList.remove('urge');
       }
       if (st === 'red' && gap > 0 && gap < 15 && speed < 1.6 && !judged[ni]) {
@@ -1022,7 +1153,7 @@ function tick(){
           flash.style.opacity = .5; setTimeout(() => flash.style.opacity = 0, 180); toast('RED LIGHT RUN -60', '#ff6b6b');
         } else judged[ni] = 'ok';
       }
-    } else warnEl.textContent = '';
+    } else setText('warn', '');
 
     if (!frozen) {
       throttleWord = Math.max(0, throttleWord-dt);
@@ -1093,12 +1224,12 @@ function tick(){
         if (Math.abs(r.position.x-lateral) < 2.1 && Math.abs(r.position.z-carZ) < 4.2) { crash(); r.userData.speed *= .8; }
       }
       const p = racePosition();
-      $('pos').textContent = ord(p);
+      setText('pos', ord(p));
       const left = Math.max(0, RACE_DIST-carZ);
-      $('panelTitle').textContent = `RACE ${raceIndex+1}/5 — ${TIERS[tier].name}`;
-      $('panelText').textContent = `${driverName}: ${ord(p)} place. ${Math.round(left)} m to go. ${C.RACE_LABELS[raceIndex]}.`;
-      $('panelFill').style.width = Math.min(100, carZ/RACE_DIST*100)+'%';
-      $('boostFill').style.width = (boost/3.2*100)+'%';
+      setText('panelTitle', `RACE ${raceIndex+1}/5 — ${TIERS[tier].name}`);
+      setText('panelText', `${driverName}: ${ord(p)} place. ${Math.round(left)} m to go. ${C.RACE_LABELS[raceIndex]}.`);
+      setW('panelFill', Math.min(100, carZ/RACE_DIST*100)+'%');
+      setW('boostFill', (boost/3.2*100)+'%');
       if (carZ >= RACE_DIST && !finished) {
         const won = p === 1;
         score += won ? 700 : p === 2 ? 300 : p === 3 ? 150 : 50;
@@ -1109,17 +1240,17 @@ function tick(){
     }
 
     if (rules.obj) updateObjective(dt);
-    if (!rules.race) {
+    if (tutorial) updateTutorial();
+    if (!rules.race && !rules.obj) {
       updateTier();
       const step = runMode === 'easy' ? C.EASY_STEP : C.NORMAL_STEP;
-      if (!rules.obj) {
-        const nextAt = (tier+1)*step;
-        $('panelTitle').textContent = 'LEVEL: '+TIERS[tier].name;
-        $('panelText').textContent = rules.signs ? 'Words are on the neon billboards now. Read them and type.'
-          : tier >= TIERS.length-1 ? `Final level. Neon signs start at ${C.EASY_SIGNS_AT} m.`
-          : `Next level in ${Math.max(0, Math.round(nextAt-carZ))} m.`;
-        $('panelFill').style.width = rules.signs ? '100%' : Math.min(100, (carZ-tier*step)/step*100)+'%';
-      }
+      const nextAt = (tier+1)*step;
+      setText('panelTitle', tutorial ? 'TUTORIAL DRIVE' : 'LEVEL: '+TIERS[tier].name);
+      setText('panelText', tutorial ? 'Follow the blue tutorial bar above. You are learning the full game loop.'
+        : rules.signs ? 'Words are on the neon billboards now. Read them and type.'
+        : tier >= TIERS.length-1 ? `Final level. Neon signs start at ${C.EASY_SIGNS_AT} m.`
+        : `Next level in ${Math.max(0, Math.round(nextAt-carZ))} m.`);
+      setW('panelFill', tutorial ? Math.min(100, carZ/450*100)+'%' : rules.signs ? '100%' : Math.min(100, (carZ-tier*step)/step*100)+'%');
     }
 
     updatePanelMods();
@@ -1127,15 +1258,15 @@ function tick(){
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.style.opacity = 0; }
 
     const total = correct+wrong;
-    $('score').textContent = score;
-    $('combo').textContent = 'x'+combo;
-    $('dist').textContent = Math.round(carZ);
-    $('viol').textContent = violations;
-    $('acc').textContent = total ? Math.round(correct/total*100) : 100;
-    $('wpm').textContent = elapsed > 3 ? Math.round((chars/5)/(elapsed/60)) : 0;
+    setText('score', score);
+    setText('combo', 'x'+combo);
+    setText('dist', Math.round(carZ));
+    setText('viol', violations);
+    setText('acc', total ? Math.round(correct/total*100) : 100);
+    setText('wpm', elapsed > 3 ? Math.round((chars/5)/(elapsed/60)) : 0);
     drawMap(); drawSpeedo();
     updateEngine(speed, maxSpeed, boost>0, true);
-  } else {
+  } else if (!running) {
     updateEngine(0, maxSpeed, false, false);
   }
 
@@ -1143,8 +1274,11 @@ function tick(){
   sun.position.set(lateral+Math.cos(sunAngle)*70, Math.max(10, sunHeight), carZ+30+Math.sin(sunAngle)*40);
   sun.target.position.set(lateral, 0, carZ); sun.target.updateMatrixWorld();
   stars.position.set(lateral, 0, carZ);
-  applyNightVisuals(now, dt);
+  applyNightVisuals(now, rawDt);
 
+  const speedFov = BASE_FOV + clamp(speed/maxSpeed, 0, 1)*6;
+  camera.fov += (speedFov-camera.fov)*Math.min(1, rawDt*2.2);
+  camera.updateProjectionMatrix();
   camera.position.lerp(new THREE.Vector3(lateral*.65, 4.6, carZ-11.5), .08);
   camera.lookAt(lateral*.8, 1.6, carZ+12);
   renderer.render(scene, camera);
@@ -1158,20 +1292,22 @@ addEventListener('resize', () => {
 });
 
 /* ===== flow ===== */
-function startRun(kind){
+function startRun(kind, forceTutorial = false){
   unlock();
-  runMode = kind; running = true; finished = false;
+  runMode = kind; running = true; paused = false; finished = false;
+  tutorial = forceTutorial || (kind === 'easy' && LS.get('tdcTutorialDone', '0') !== '1');
+  tutorialStep = 0;
   speed = kind === 'hard' ? 0 : DRIVE.CRUISE_FLOOR;
   targetSpeed = kind === 'hard' ? 0 : DRIVE.CRUISE_FLOOR;
   lateral = 0; targetLateral = 0; carZ = 0; heading = 0;
   throttleWord = 0; braking = 0; boost = 0;
-  score = 0; combo = 1; correct = 0; wrong = 0; chars = 0;
+  score = 0; combo = 1; correct = 0; wrong = 0; chars = 0; wordsDone = 0;
   violations = 0; elapsed = 0; judged = {}; countdown = 0;
   maxSpeed = kind === 'hard' ? C.MAX_SPEED_RACE : C.MAX_SPEED_NORMAL;
   tier = 0;
   racers.forEach(r => r.visible = false);
   finishGate.visible = false;
-  objGroup.visible = kind === 'normal';
+  objGroup.visible = kind === 'normal' && !tutorial;
   gate.visible = false; dropZone.visible = false; parkBay.visible = false;
   signs.forEach(s => s.visible = false);
   refreshRules();
@@ -1186,19 +1322,31 @@ function startRun(kind){
   $('result').classList.add('hidden');
   $('menu').classList.add('hidden');
   $('driverScreen').classList.add('hidden');
+  $('settings').classList.add('hidden');
+  $('howto').classList.add('hidden');
+  $('career').classList.add('hidden');
+  $('pause').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  showTutorial();
   if (rules.race) toast(C.RACE_LABELS[raceIndex].toUpperCase(), '#38bdf8');
   drawSpeedo(); drawMap();
 }
 function toMenu(){
-  running = false; warnEl.textContent = ''; cdEl.style.opacity = 0; countdown = 0;
+  running = false; paused = false; tutorial = false;
+  setText('warn', ''); cdEl.style.opacity = 0; countdown = 0;
   objGroup.visible = false; finishGate.visible = false;
   racers.forEach(r => r.visible = false);
   signs.forEach(s => s.visible = false);
+  $('tutBar').style.display = 'none';
   $('hud').classList.add('hidden');
   $('result').classList.add('hidden');
   $('driverScreen').classList.add('hidden');
+  $('settings').classList.add('hidden');
+  $('howto').classList.add('hidden');
+  $('career').classList.add('hidden');
+  $('pause').classList.add('hidden');
   $('menu').classList.remove('hidden');
+  paintMenuStats();
 }
 function openDriver(){
   unlock();
@@ -1208,28 +1356,39 @@ function openDriver(){
   const el = $('driverName'); el.value = LS.get('tdcDriver', '');
   const wins = Number(LS.get('tdcWins', 0));
   raceIndex = Math.min(wins, 4);
-  $('seriesPips').innerHTML = [0,1,2,3,4].map(i => `<div class="pip ${i<wins ? 'won' : ''}"></div>`).join('');
-  $('seriesInfo').textContent = `Races won: ${wins} of 5. Next: ${C.RACE_LABELS[raceIndex]} (${TIERS[Math.min(TIERS.length-1, raceIndex+1)].name}).`;
+  setHTML('seriesPips', [0,1,2,3,4].map(i => `<div class="pip ${i<wins ? 'won' : ''}"></div>`).join(''));
+  setText('seriesInfo', `Races won: ${wins} of 5. Next: ${C.RACE_LABELS[raceIndex]} (${TIERS[Math.min(TIERS.length-1, raceIndex+1)].name}).`);
   el.focus();
+}
+function openHowto(){
+  $('menu').classList.add('hidden');
+  $('howto').classList.remove('hidden');
+}
+function openCareer(){
+  paintCareer();
+  $('menu').classList.add('hidden');
+  $('career').classList.remove('hidden');
 }
 
 /* ===== menu controls ===== */
-timeMode = LS.get('tdcTime', 'cycle');
-[...document.querySelectorAll('#timeRow button[data-t]')].forEach(x => x.classList.toggle('on', x.dataset.t === timeMode));
+function syncTimeButtons(){
+  [...document.querySelectorAll('#timeRow button[data-t]')].forEach(x => x.classList.toggle('on', x.dataset.t === timeMode));
+}
+syncTimeButtons();
 $('timeRow').addEventListener('click', e => {
   const b = e.target.closest('button[data-t]'); if (!b) return;
-  timeMode = b.dataset.t; LS.set('tdcTime', timeMode);
-  [...document.querySelectorAll('#timeRow button[data-t]')].forEach(x => x.classList.toggle('on', x === b));
+  timeMode = b.dataset.t; LS.set('tdcTime', timeMode); syncTimeButtons(); sfx.click();
 });
 
-qualityMode = LS.get('tdcQuality', 'auto');
-[...document.querySelectorAll('#qualityRow button[data-q]')].forEach(x => x.classList.toggle('on', x.dataset.q === qualityMode));
+function syncQualityButtons(){
+  [...document.querySelectorAll('#qualityRow button[data-q]')].forEach(x => x.classList.toggle('on', x.dataset.q === qualityMode));
+}
+syncQualityButtons();
 $('qualityRow').addEventListener('click', e => {
   const b = e.target.closest('button[data-q]'); if (!b) return;
   qualityMode = b.dataset.q; LS.set('tdcQuality', qualityMode);
   const level = qualityMode === 'auto' ? (isMobile ? 'medium' : 'high') : qualityMode;
-  applyQuality(level);
-  [...document.querySelectorAll('#qualityRow button[data-q]')].forEach(x => x.classList.toggle('on', x === b));
+  applyQuality(level); syncQualityButtons(); sfx.click();
 });
 
 const soundBtn = $('soundToggle'), volSlider = $('volume');
@@ -1242,6 +1401,29 @@ paintSound();
 $('btnEasy').onclick = () => startRun('easy');
 $('btnNormal').onclick = () => startRun('normal');
 $('btnHard').onclick = openDriver;
+$('btnHowto').onclick = openHowto;
+$('btnCareer').onclick = openCareer;
+$('btnSettings').onclick = () => openSettings('menu');
+
+$('btnHowBack').onclick = toMenu;
+$('btnReplayTut').onclick = () => startRun('easy', true);
+$('btnCarBack').onclick = toMenu;
+
+$('btnSetBack').onclick = closeSettings;
+$('btnResetTutorial').onclick = () => { LS.set('tdcTutorialDone', '0'); toast('Tutorial will replay next time.', '#fbbf24'); sfx.click(); };
+$('btnResetAll').onclick = () => {
+  if (!confirm('Erase scores, achievements, race progress and settings?')) return;
+  ['tdcBestEasy','tdcBestNormal','tdcBestRace','tdcWins','tdcAch','tdcTotalDist','tdcTotalWords','tdcRuns','tdcRaceWinsTotal','tdcBestWpm','tdcTotalTime','tdcTutorialDone','tdcDriver'].forEach(k => LS.set(k, '0'));
+  LS.set('tdcAch', '');
+  paintMenuStats(); paintCareer(); sfx.violation();
+};
+
+$('pauseBtn').onclick = pauseGame;
+$('btnResume').onclick = resumeGame;
+$('btnRestart').onclick = () => startRun(runMode, tutorial);
+$('btnPauseSettings').onclick = () => openSettings('pause');
+$('btnQuit').onclick = toMenu;
+
 $('btnDriverBack').onclick = toMenu;
 $('btnStartSeries').onclick = () => {
   const v = $('driverName').value.trim();
@@ -1252,3 +1434,5 @@ $('btnResetSeries').onclick = () => { LS.set('tdcWins', 0); openDriver(); };
 $('btnNextRace').onclick = () => { raceIndex = Math.min(raceIndex+1, 4); startRun('hard'); };
 $('btnRetry').onclick = () => startRun(runMode);
 $('btnBackMenu').onclick = toMenu;
+
+paintMenuStats();

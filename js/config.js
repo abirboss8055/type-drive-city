@@ -1,6 +1,6 @@
-/* TypeDrive City v0.9 — shared settings and data */
+/* TypeDrive City v1.0 — shared settings and data */
 
-export const VERSION = 'v0.9';
+export const VERSION = 'v1.0';
 
 /* world geometry */
 export const ROAD_HALF = 9;
@@ -20,21 +20,20 @@ export const NORMAL_SIGNS_AT = 3200;
 
 /* driving model — smooth target based, no impulses */
 export const DRIVE = {
-  ACCEL: 15,          /* m/s^2 the car can gain */
+  ACCEL: 15,
   BOOST_ACCEL: 24,
-  BRAKE: 26,          /* m/s^2 the car can shed */
-  WORD_BOOST: 3.6,    /* m/s added to the target per accelerate word */
-  BRAKE_CUT: 7.5,     /* m/s removed from the target per brake word */
-  TARGET_DECAY: 1.6,  /* m/s per second the target falls back */
-  CRUISE_FLOOR: 8,    /* idle rolling speed */
-  LANE_STEP: 3.2,     /* metres moved sideways per left/right word */
-  LANE_EASE: 3.0,     /* how fast the car glides to the lane target */
-  NUDGE: 1.2          /* arrow-key sideways nudge */
+  BRAKE: 26,
+  WORD_BOOST: 3.6,
+  BRAKE_CUT: 7.5,
+  TARGET_DECAY: 1.6,
+  CRUISE_FLOOR: 8,
+  LANE_STEP: 3.2,
+  LANE_EASE: 3.0,
+  NUDGE: 1.2
 };
 export const MAX_SPEED_NORMAL = 36;
 export const MAX_SPEED_RACE = 44;
 
-/* traffic lights */
 export const LIGHT_CYCLE = 20;
 
 /* day-night */
@@ -109,7 +108,22 @@ export const RACE_LABELS = [
 ];
 export const OBJ_NAMES = ['CHECKPOINT', 'DELIVERY STOP', 'PARKING BAY'];
 
+/* achievements */
+export const ACHIEVEMENTS = [
+  { id:'first', name:'First Drive',       desc:'Finish any run.' },
+  { id:'d1000', name:'Commuter',          desc:'Reach 1,000 m in one run.' },
+  { id:'d5000', name:'Long Hauler',       desc:'Reach 5,000 m in one run.' },
+  { id:'combo', name:'In The Zone',       desc:'Reach combo x15.' },
+  { id:'wpm40', name:'Fast Fingers',      desc:'Finish a run at 40 WPM or more.' },
+  { id:'acc95', name:'Precision Driver',  desc:'Finish at 95% accuracy with 20+ words.' },
+  { id:'clean', name:'Model Citizen',     desc:'Finish a 1,000 m+ Normal run with no violations.' },
+  { id:'neon',  name:'Neon Reader',       desc:'Type a word straight off a billboard.' },
+  { id:'win1',  name:'Podium',            desc:'Win a race.' },
+  { id:'champ', name:'City Champion',     desc:'Win all 5 races.' }
+];
+
 export const LS = {
   get(k, d){ try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
-  set(k, v){ try { localStorage.setItem(k, String(v)); } catch (e) {} }
+  set(k, v){ try { localStorage.setItem(k, String(v)); } catch (e) {} },
+  num(k, d){ const v = Number(LS.get(k, d)); return isFinite(v) ? v : d; }
 };
