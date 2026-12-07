@@ -742,7 +742,7 @@ function miss(){
 
 addEventListener('keydown', e => {
   unlock();
-  if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+  if (e.key === 'Escape') {
     if (running) togglePause();
     else if (!$('settings').classList.contains('hidden')) closeSettings();
     return;
